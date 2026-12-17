@@ -40,6 +40,14 @@ export interface DocSummary {
   role: Role;
   owner_name: string;
   updated_at: string;
+  folder_id: string | null;
+}
+
+export interface FolderRow {
+  id: string;
+  name: string;
+  created_at: string;
+  doc_count: number;
 }
 
 export interface CommentReply {
@@ -112,6 +120,95 @@ export class Repo {
 
   async markLogin(userId: string): Promise<void> {
     await this.pool.query('UPDATE users SET last_login_at = now() WHERE id = $1', [userId]);
+  }
+
+  async renameSelf(userId: string, name: string): Promise<void> {
+    await this.pool.query('UPDATE users SET name = $2 WHERE id = $1', [userId, name]);
+  }
+
+  /** The password hash alone, for verifying the current password on a change. */
+  async passwordHash(userId: string): Promise<string | null> {
+    const r = await this.pool.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [userId]);
+    return r.rows[0]?.password_hash ?? null;
+  }
+
+  /** Sets a new password hash and signs the account out everywhere (the token version changes). Returns the fresh row for re-signing a token, or null if the account doesn't exist. */
+  async setPassword(userId: string, hash: string): Promise<UserRow | null> {
+    const r = await this.pool.query<UserRow>(
+      `UPDATE users SET password_hash = $2, token_version = token_version + 1 WHERE id = $1 RETURNING ${USER_COLS}`,
+      [userId, hash],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  // ---- password reset --------------------------------------------------
+  async createPasswordReset(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    await this.pool.query('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)', [
+      userId,
+      tokenHash,
+      expiresAt,
+    ]);
+  }
+
+  /** Atomically claims an unused, unexpired token. A second use of the same link always fails. */
+  async consumePasswordReset(tokenHash: string): Promise<string | null> {
+    const r = await this.pool.query<{ user_id: string }>(
+      `UPDATE password_reset_tokens SET used_at = now()
+        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+       RETURNING user_id`,
+      [tokenHash],
+    );
+    return r.rows[0]?.user_id ?? null;
+  }
+
+  // ---- folders -----------------------------------------------------------
+  // Personal to the viewer: which folder a shared document sits in for them,
+  // independent of how anyone else who can see it has filed it.
+
+  async listFolders(userId: string): Promise<FolderRow[]> {
+    const r = await this.pool.query<FolderRow>(
+      `SELECT f.id, f.name, f.created_at, count(m.doc_id)::int AS doc_count
+         FROM folders f
+         LEFT JOIN document_members m ON m.folder_id = f.id
+        WHERE f.user_id = $1
+        GROUP BY f.id
+        ORDER BY f.name`,
+      [userId],
+    );
+    return r.rows;
+  }
+
+  async createFolder(userId: string, name: string): Promise<FolderRow> {
+    const r = await this.pool.query<{ id: string; name: string; created_at: string }>(
+      'INSERT INTO folders (user_id, name) VALUES ($1, $2) RETURNING id, name, created_at',
+      [userId, name],
+    );
+    return { ...r.rows[0]!, doc_count: 0 };
+  }
+
+  async renameFolder(userId: string, folderId: string, name: string): Promise<boolean> {
+    if (!isUuid(folderId)) return false;
+    const r = await this.pool.query('UPDATE folders SET name = $3 WHERE id = $1 AND user_id = $2', [folderId, userId, name]);
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  /** Documents in it fall back to no folder (ON DELETE SET NULL). */
+  async deleteFolder(userId: string, folderId: string): Promise<boolean> {
+    if (!isUuid(folderId)) return false;
+    const r = await this.pool.query('DELETE FROM folders WHERE id = $1 AND user_id = $2', [folderId, userId]);
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  /** Files (or unfiles) one of the caller's own documents. folderId must be one of their own folders, or null. */
+  async setDocFolder(docId: string, userId: string, folderId: string | null): Promise<boolean> {
+    if (folderId !== null && !isUuid(folderId)) return false;
+    const r = await this.pool.query(
+      `UPDATE document_members SET folder_id = $3
+        WHERE doc_id = $1 AND user_id = $2
+          AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM folders WHERE id = $3 AND user_id = $2))`,
+      [docId, userId, folderId],
+    );
+    return (r.rowCount ?? 0) > 0;
   }
 
   /** Revoke every token the user holds. Returns the new version. */
@@ -250,7 +347,7 @@ export class Repo {
 
   async listDocs(userId: string): Promise<DocSummary[]> {
     const r = await this.pool.query<DocSummary>(
-      `SELECT d.id, d.title, m.role, u.name AS owner_name, d.updated_at
+      `SELECT d.id, d.title, m.role, u.name AS owner_name, d.updated_at, m.folder_id
          FROM document_members m
          JOIN documents d ON d.id = m.doc_id AND d.deleted_at IS NULL
          JOIN users u ON u.id = d.owner_id

@@ -14,6 +14,7 @@ import { Persistence } from './sync/persistence.js';
 import { DocManager } from './sync/docs.js';
 import { SyncServer } from './sync/conn.js';
 import { buildApp } from './app.js';
+import { createMailer } from './mailer.js';
 import { CloseCode } from '@inkwell/protocol';
 
 /**
@@ -63,7 +64,9 @@ export async function createServer(overrides: Partial<Config> = {}) {
     }
   };
 
-  const app = await buildApp({ cfg, repo, sessions, tokens, tickets, lockout, redis, bus, docs, metrics, log, ready });
+  const mailer = createMailer(cfg, log);
+
+  const app = await buildApp({ cfg, repo, sessions, tokens, tickets, lockout, redis, bus, docs, metrics, log, ready, mailer });
 
   // While draining, ask the proxy to drop its keep-alive connection to this
   // node so the next request opens a fresh connection to a healthy one.

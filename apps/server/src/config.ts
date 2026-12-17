@@ -44,6 +44,16 @@ const schema = z.object({
    * would let any client pick its own IP and dodge per-IP rate limits.
    */
   TRUST_PROXY: z.string().default('loopback,linklocal,uniquelocal'),
+  /**
+   * Resend (https://resend.com) API key for sending password-reset emails.
+   * When unset, no email is sent: the forgot-password endpoint instead hands
+   * the reset link back in its response, so the feature still works end to
+   * end without any email provider configured.
+   */
+  RESEND_API_KEY: z.string().optional(),
+  MAIL_FROM: z.string().default('Inkwell <onboarding@resend.dev>'),
+  /** Base URL used to build links in emails (reset-password, etc). Defaults to the first CORS origin. */
+  APP_ORIGIN: z.string().optional(),
 });
 
 export type Config = z.infer<typeof schema>;
@@ -58,4 +68,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
 
 export function listOf(s: string | undefined): string[] {
   return (s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+}
+
+/** Where to send someone for a link in an email: APP_ORIGIN, else the first allowed CORS origin. */
+export function appOrigin(cfg: Config): string {
+  return (cfg.APP_ORIGIN || listOf(cfg.CORS_ORIGIN)[0] || 'http://localhost:5173').replace(/\/+$/, '');
 }

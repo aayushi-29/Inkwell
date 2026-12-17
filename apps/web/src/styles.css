@@ -157,6 +157,9 @@ input:focus, select:focus, button:focus-visible {
 .password-field input { flex: 1; min-width: 0; }
 .password-field input[aria-invalid="true"] { border-color: var(--danger); }
 .password-toggle { padding: 0 10px; white-space: nowrap; }
+.forgot-link { justify-self: end; font-size: 13px; margin-top: -6px; }
+.reset-fallback { background: var(--paper-2); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; margin: 4px 0; }
+.reset-fallback-link { display: block; font-size: 13px; word-break: break-all; }
 
 /* A link styled like button.primary, for anchors that should look like CTAs. */
 a.button-like {
@@ -231,6 +234,41 @@ a.primary.button-like:hover { background: var(--accent-fill-hover); }
 .docs li:last-child { border-bottom: none; }
 .docs a { flex: 1; color: var(--ink); font-weight: 500; text-decoration: none; }
 .docs a:hover { color: var(--accent); }
+.doc-title-input { flex: 1; font-weight: 500; }
+
+/* Folder pills above the document list. */
+.folder-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.folder-pill {
+  display: flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--paper); color: var(--muted);
+  border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 13px;
+}
+.folder-pill > button:first-child {
+  border: none; background: none; padding: 0; display: flex; align-items: center; gap: 5px; color: inherit; font: inherit;
+}
+.folder-pill.active, .folder-pill.active > button:first-child { color: var(--accent); }
+.folder-pill.active { border-color: var(--accent); background: var(--chip-bg); }
+.folder-pill-count { color: var(--muted); font-size: 11px; }
+.folder-pill-action { border: none; background: none; padding: 3px; margin: 0; border-radius: 50%; color: var(--muted); opacity: .6; }
+.folder-pill-action:hover { opacity: 1; background: var(--hover-bg); border-color: transparent; }
+.folder-pill-add { color: var(--accent); cursor: pointer; padding: 4px 12px; }
+.folder-pill-input, .folder-pill-new input { border: 1px solid var(--accent); border-radius: 999px; padding: 4px 12px; font-size: 13px; width: 140px; }
+
+/* The "⋮" row menu on a document. */
+.docs li { position: relative; }
+.row-menu { position: relative; flex-shrink: 0; }
+.row-menu-dropdown {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 190px; background: var(--paper);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-md); padding: 6px; display: grid; gap: 1px;
+}
+.row-menu-dropdown button {
+  display: flex; align-items: center; gap: 8px; border: none; background: none; padding: 7px 9px; border-radius: 6px;
+  width: 100%; justify-content: flex-start; text-align: left; font-size: 13px; color: var(--ink);
+}
+.row-menu-dropdown button:hover { background: var(--hover-bg); border-color: transparent; }
+.row-menu-dropdown button svg:first-child { flex-shrink: 0; }
+.row-menu-section { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 7px 9px 2px; }
+.row-menu-danger { color: var(--danger); }
+.row-menu-danger:hover { background: var(--del-bg); }
 .role { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; background: var(--chip-bg); color: var(--chip-fg); font-weight: 600; }
 .role-viewer { background: var(--paper-2); color: var(--muted); }
 .empty-state { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 56px 20px; background: var(--paper); border: 1px dashed var(--line); border-radius: var(--radius); }
@@ -343,3 +381,13 @@ del.suggest-del, .suggest-del { color: var(--del-fg); text-decoration: line-thro
 .reply .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 .reply-form input { width: 100%; }
 .thread-actions { display: flex; gap: 8px; align-items: center; }
+
+/* Settings page */
+.settings { max-width: 560px; width: 100%; margin: 32px auto; padding: 0 16px; display: grid; gap: 20px; }
+.settings-section { width: auto; gap: 16px; }
+.settings-section h2 { font-size: 16px; margin: 0; font-family: var(--font-display); font-weight: 600; }
+.settings-section form { display: grid; gap: 12px; }
+.settings-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.settings-row:has(button:only-child) { justify-content: flex-start; }
+.settings-saved { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); }
+.settings-brand { display: flex; align-items: center; gap: 6px; justify-content: center; opacity: .6; }

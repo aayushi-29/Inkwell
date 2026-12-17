@@ -55,6 +55,13 @@ export interface DocSummary {
   role: Role;
   owner_name: string;
   updated_at: string;
+  folder_id: string | null;
+}
+export interface Folder {
+  id: string;
+  name: string;
+  created_at: string;
+  doc_count: number;
 }
 export interface Member {
   user_id: string;
@@ -133,6 +140,36 @@ export async function signOutEverywhere() {
     location.reload();
   }
 }
+
+// ---- account -----------------------------------------------------------
+
+export async function renameSelf(name: string) {
+  await api('/api/me', { method: 'PATCH', body: { name } });
+  const s = getSession();
+  if (s) setSession({ ...s, user: { ...s.user, name } });
+}
+
+export const changePassword = (current_password: string, new_password: string) =>
+  api<{ token: string; user: User }>('/api/auth/change-password', { body: { current_password, new_password } });
+
+export const forgotPassword = (email: string) => api<{ ok: true; reset_url?: string }>('/api/auth/forgot-password', { body: { email } });
+
+export const resetPassword = (token: string, password: string) =>
+  api<{ ok: true }>('/api/auth/reset-password', { body: { token, password } });
+
+// ---- documents -----------------------------------------------------------
+
+export const renameDoc = (docId: string, title: string) => api(`/api/docs/${docId}`, { method: 'PATCH', body: { title } });
+export const deleteDoc = (docId: string) => api(`/api/docs/${docId}`, { method: 'DELETE' });
+export const setDocFolder = (docId: string, folderId: string | null) =>
+  api(`/api/docs/${docId}/folder`, { method: 'PATCH', body: { folder_id: folderId } });
+
+// ---- folders -------------------------------------------------------------
+
+export const listFolders = () => api<{ folders: Folder[] }>('/api/folders');
+export const createFolder = (name: string) => api<Folder>('/api/folders', { body: { name } });
+export const renameFolder = (id: string, name: string) => api(`/api/folders/${id}`, { method: 'PATCH', body: { name } });
+export const deleteFolder = (id: string) => api(`/api/folders/${id}`, { method: 'DELETE' });
 
 // ---- live sessions ---------------------------------------------------
 // A Meet-style join code for a document: owner-only to start, adjust or end.

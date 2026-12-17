@@ -68,6 +68,17 @@ Neon's free plan has no time limit and needs no card.
 6. Open the URL. Sign up with the email you put in `ADMIN_EMAILS`, create a
    document, and you have a working, shareable link.
 
+### Optional: real password-reset emails
+
+"Forgot password" works without any extra setup — it hands the reset link
+back in the page itself when no email provider is configured, so there's
+nothing to add for a demo. To send a real email instead, add one more
+environment variable:
+
+   - `RESEND_API_KEY` → an API key from [resend.com](https://resend.com) (free
+     plan, no card). Leave `MAIL_FROM` unset to send from its shared test
+     address, or set it to a domain you've verified with Resend.
+
 ## What's different from the full architecture, and why
 
 | | Full stack (`docker-compose.yml`) | This demo (`render.yaml`) |

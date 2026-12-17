@@ -6,7 +6,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import Placeholder from '@tiptap/extension-placeholder';
-import { History, ListTree, MessageSquare, Maximize2, MessageSquarePlus, Minimize2, Users } from 'lucide-react';
+import { History, ListTree, MessageSquare, Maximize2, MessageSquarePlus, Minimize2, Settings, Users } from 'lucide-react';
 import { CollabProvider, type Status } from '@inkwell/client';
 import { api, colorFor, getTicket, wsBase, type CommentThread, type Role, type User } from '../api';
 import { BrandMark } from '../components/Brand';
@@ -272,6 +272,9 @@ export function EditorPage({ docId, user }: Props) {
             </button>
           )}
           <span className="topbar-sep" aria-hidden="true" />
+          <a className="icon-button" href="#/settings" title="Settings">
+            <Settings size={16} />
+          </a>
           <ThemeToggle />
           <button
             className="icon-button"

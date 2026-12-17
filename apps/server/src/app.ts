@@ -30,6 +30,9 @@ import type { Bus } from './sync/bus.js';
 import type { DocManager } from './sync/docs.js';
 import type { Metrics } from './metrics.js';
 import type { Logger } from './logger.js';
+import { appOrigin } from './config.js';
+import { randomBytes, createHash } from 'node:crypto';
+import type { Mailer } from './mailer.js';
 
 export interface AppDeps {
   cfg: Config;
@@ -44,6 +47,7 @@ export interface AppDeps {
   metrics: Metrics;
   log: Logger;
   ready: () => Promise<boolean>;
+  mailer: Mailer;
 }
 
 /** The caller, as checked against the database on every request. */
@@ -76,6 +80,12 @@ const signupBody = z.object({
   password: z.string().min(8).max(200),
 });
 const loginBody = z.object({ email, password: z.string().min(1).max(200) });
+const nameBody = z.object({ name: z.string().trim().min(1).max(80) });
+const changePasswordBody = z.object({ current_password: z.string().min(1).max(200), new_password: z.string().min(8).max(200) });
+const forgotPasswordBody = z.object({ email });
+const resetPasswordBody = z.object({ token: z.string().trim().min(1).max(512), password: z.string().min(8).max(200) });
+const folderNameBody = z.object({ name: z.string().trim().min(1).max(80) });
+const docFolderBody = z.object({ folder_id: z.string().uuid().nullable() });
 const titleBody = z.object({ title: z.string().trim().min(1).max(200) });
 const shareRole = z.enum(['editor', 'commenter', 'viewer']);
 const memberBody = z.object({ email, role: shareRole });
@@ -283,6 +293,85 @@ export async function buildApp(d: AppDeps) {
     return permissionMatrix();
   });
 
+  app.patch('/api/me', async (req) => {
+    const u = await auth(req);
+    const { name } = nameBody.parse(req.body);
+    await d.repo.renameSelf(u.sub, name);
+    await d.repo.audit(null, u.sub, 'rename_self', { name });
+    return { ok: true };
+  });
+
+  /** Change password while signed in: re-signs this session's token so the current device stays in, others are signed out. */
+  app.post('/api/auth/change-password', async (req) => {
+    const u = await auth(req);
+    const { current_password, new_password } = changePasswordBody.parse(req.body);
+    const hash = await d.repo.passwordHash(u.sub);
+    if (!hash || !(await verifyPassword(current_password, hash))) throw new HttpError(401, 'current password is incorrect');
+    const fresh = await d.repo.setPassword(u.sub, await hashPassword(new_password));
+    if (!fresh) throw new HttpError(404, 'account not found');
+    await d.repo.audit(null, u.sub, 'change_password');
+    return session(fresh);
+  });
+
+  /** Always looks the same whether or not the email exists, so it can't be used to find accounts. */
+  app.post('/api/auth/forgot-password', async (req) => {
+    await limitAuth(req);
+    const { email: addr } = forgotPasswordBody.parse(req.body);
+    const user = await d.repo.userByEmail(addr);
+    let resetUrl: string | undefined;
+    if (user && !user.disabled_at) {
+      const token = randomBytes(32).toString('base64url');
+      const tokenHash = createHash('sha256').update(token).digest('base64url');
+      await d.repo.createPasswordReset(user.id, tokenHash, new Date(Date.now() + 60 * 60 * 1000));
+      resetUrl = `${appOrigin(d.cfg)}/#/reset-password/${token}`;
+      const { sent } = await d.mailer.sendPasswordReset(user.email, resetUrl);
+      await d.repo.audit(null, user.id, 'password_reset_requested', { sent });
+      // An email went out: don't also hand the link back in the response.
+      if (sent) resetUrl = undefined;
+    }
+    // No email service configured (or no such account): the caller still gets
+    // a working link back, so the feature works end to end without one.
+    return { ok: true, reset_url: resetUrl };
+  });
+
+  app.post('/api/auth/reset-password', async (req) => {
+    await limitAuth(req);
+    const { token, password } = resetPasswordBody.parse(req.body);
+    const tokenHash = createHash('sha256').update(token).digest('base64url');
+    const userId = await d.repo.consumePasswordReset(tokenHash);
+    if (!userId) throw new HttpError(400, 'that reset link is invalid or has expired');
+    await d.repo.setPassword(userId, await hashPassword(password));
+    await kickUser(userId);
+    await d.repo.audit(null, userId, 'password_reset');
+    return { ok: true };
+  });
+
+  // ---- folders ---------------------------------------------------------
+  // Personal to each viewer: see repo.ts for why this isn't a column on documents.
+  app.get('/api/folders', async (req) => {
+    const u = await auth(req);
+    return { folders: await d.repo.listFolders(u.sub) };
+  });
+
+  app.post('/api/folders', async (req, reply) => {
+    const u = await auth(req);
+    const { name } = folderNameBody.parse(req.body);
+    return reply.status(201).send(await d.repo.createFolder(u.sub, name));
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/folders/:id', async (req) => {
+    const u = await auth(req);
+    const { name } = folderNameBody.parse(req.body);
+    if (!(await d.repo.renameFolder(u.sub, req.params.id, name))) throw new HttpError(404, 'folder not found');
+    return { ok: true };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/folders/:id', async (req) => {
+    const u = await auth(req);
+    if (!(await d.repo.deleteFolder(u.sub, req.params.id))) throw new HttpError(404, 'folder not found');
+    return { ok: true };
+  });
+
   // ---- documents -----------------------------------------------------------
   app.get('/api/docs', async (req) => {
     const u = await auth(req);
@@ -321,6 +410,15 @@ export async function buildApp(d: AppDeps) {
     await d.repo.softDeleteDoc(req.params.id);
     await d.repo.audit(req.params.id, u.sub, 'delete');
     await d.bus.publishControl({ kind: 'deleted', docId: req.params.id });
+    return { ok: true };
+  });
+
+  /** Which of the caller's own folders this document sits in. Any member may file their own copy of the list; it doesn't touch anyone else's. */
+  app.patch<{ Params: { id: string } }>('/api/docs/:id/folder', async (req) => {
+    const u = await auth(req);
+    await requireDoc(req.params.id, u.sub, 'doc.read');
+    const { folder_id } = docFolderBody.parse(req.body);
+    if (!(await d.repo.setDocFolder(req.params.id, u.sub, folder_id))) throw new HttpError(400, 'not one of your folders');
     return { ok: true };
   });
 

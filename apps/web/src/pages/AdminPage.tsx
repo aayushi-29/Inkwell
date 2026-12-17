@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Settings } from 'lucide-react';
 import { api, type AdminUser, type AuditEvent, type SystemRole, type User } from '../api';
 import { ThemeToggle } from '../components/ThemeToggle';
 
@@ -67,6 +67,9 @@ export function AdminPage({ user }: { user: User }) {
         <strong>Admin</strong>
         <span className="spacer" />
         <span className="muted">{user.name}</span>
+        <a className="icon-button" href="#/settings" title="Settings">
+          <Settings size={16} />
+        </a>
         <ThemeToggle />
       </header>
       <main className="list admin">

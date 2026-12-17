@@ -75,6 +75,11 @@ export function Login({ initialMode = 'login' }: { initialMode?: 'login' | 'sign
           minLength={mode === 'signup' ? 8 : 1}
           autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
         />
+        {mode === 'login' && (
+          <a className="link forgot-link" href="#/forgot-password">
+            Forgot password?
+          </a>
+        )}
         {mode === 'signup' && (
           <>
             <PasswordField
