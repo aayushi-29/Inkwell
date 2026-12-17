@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1.7
+#
+# Single-instance image for free hosts (Render, Fly, etc.) that run one
+# container and no separate Nginx gateway. It builds both the server and the
+# web app, then serves the web app's static files from the same Fastify
+# process that answers /api and /ws (see STATIC_DIR in apps/server/src/app.ts).
+#
+# This is a demo/portfolio deployment target: one node, no Redis fan-out
+# needed for correctness (there's only one server to fan out to), but Redis
+# is still used for rate limiting, login lockout and WebSocket tickets, so
+# REDIS_URL must point at a real Redis (e.g. Upstash's free tier).
+#
+# The full, load-tested architecture (3 servers + Nginx + Redis pub/sub +
+# Prometheus/Grafana) is unchanged and still runs via docker-compose.yml /
+# deploy/helm — this file does not replace it, it adds a cheaper single-node
+# path for a public demo link.
+
+# ---- build ---------------------------------------------------------------
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/client/package.json packages/client/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY tools/loadtest/package.json tools/loadtest/
+RUN npm ci --ignore-scripts
+COPY packages packages
+COPY apps apps
+COPY tools/copy-migrations.mjs tools/
+RUN npm run build -w @inkwell/protocol -w @inkwell/client -w @inkwell/server -w @inkwell/web
+
+# ---- runtime ---------------------------------------------------------------
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/client/package.json packages/client/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY tools/loadtest/package.json tools/loadtest/
+RUN npm ci --omit=dev --ignore-scripts -w @inkwell/server -w @inkwell/protocol && npm cache clean --force
+COPY --from=build /app/packages/protocol/dist packages/protocol/dist
+COPY --from=build /app/apps/server/dist apps/server/dist
+COPY --from=build /app/apps/web/dist apps/web/dist
+USER node
+# Render sets PORT; the server already reads PORT from the environment.
+EXPOSE 4000
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:${PORT:-4000}/healthz || exit 1
+ENV STATIC_DIR=/app/apps/web/dist
+CMD ["node", "--enable-source-maps", "apps/server/dist/index.js"]

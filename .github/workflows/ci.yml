@@ -1,0 +1,106 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: inkwell, POSTGRES_PASSWORD: inkwell, POSTGRES_DB: inkwell }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U inkwell" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://inkwell:inkwell@localhost:5432/inkwell
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - name: Build shared packages
+        run: npm run build -w @inkwell/protocol -w @inkwell/client
+      - run: npm run typecheck
+      - name: Unit and property tests (CRDT convergence)
+        run: npm test
+      - name: Integration tests (real Postgres and Redis, multiple servers)
+        run: npm run test:integration
+      - name: Build server and web
+        run: npm run build -w @inkwell/server -w @inkwell/web
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+
+  load-smoke:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @inkwell/protocol -w @inkwell/client
+      - name: Start the full stack (3 sync servers behind Nginx)
+        run: docker compose --env-file loadtest.env up -d --build --wait postgres redis sync1 sync2 sync3 web
+      - name: Load test across all three servers, fails on any divergence
+        run: >-
+          npx tsx tools/loadtest/src/loadtest.ts --base http://localhost:8080
+          --targets ws://localhost:4001/ws,ws://localhost:4002/ws,ws://localhost:4003/ws
+          --docs 20 --clients 5 --rate 2 --duration 30 --out load.json
+      - uses: actions/upload-artifact@v4
+        with: { name: load-results, path: load.json }
+      - if: failure()
+        run: docker compose logs --tail 200
+
+  e2e:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Start the full stack (3 sync servers behind Nginx)
+        run: docker compose --env-file e2e.env up -d --build --wait postgres redis sync1 sync2 sync3 web
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests (two windows, offline, admin page, comments and suggestions)
+        run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: e2e-traces, path: e2e/.output }
+      - if: failure()
+        run: docker compose logs --tail 200
+
+  images:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build server image
+        uses: docker/build-push-action@v6
+        with: { context: ., file: Dockerfile.server, push: false, tags: 'inkwell-server:ci' }
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with: { context: ., file: Dockerfile.web, push: false, tags: 'inkwell-web:ci' }

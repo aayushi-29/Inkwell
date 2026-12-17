@@ -1,0 +1,89 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { api, setSession, signOutEverywhere, type DocSummary, type Me, type User } from '../api';
+
+export function DocList({ user }: { user: User }) {
+  const [docs, setDocs] = useState<DocSummary[] | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const [title, setTitle] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<{ docs: DocSummary[] }>('/api/docs')
+      .then((r) => setDocs(r.docs))
+      .catch((e: Error) => setError(e.message));
+    // The workspace role can change while signed in, so ask the server rather than trusting the stored session.
+    api<Me>('/api/me')
+      .then(setMe)
+      .catch(() => undefined);
+  }, []);
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const r = await api<{ id: string }>('/api/docs', { body: { title: title.trim() || 'Untitled document' } });
+      location.hash = `#/d/${r.id}`;
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  const canCreate = me?.permissions.includes('docs.create') ?? false;
+  const isAdmin = me?.permissions.includes('admin.users.read') ?? false;
+
+  return (
+    <div className="page">
+      <header className="topbar">
+        <strong>Inkwell</strong>
+        <span className="spacer" />
+        {isAdmin && (
+          <a className="link" href="#/admin">
+            Admin
+          </a>
+        )}
+        <span className="muted">{user.name}</span>
+        {me && <span className={`role role-sys-${me.system_role}`}>{me.system_role}</span>}
+        <button
+          className="link"
+          onClick={() => {
+            setSession(null);
+            location.reload();
+          }}
+        >
+          Sign out
+        </button>
+        <button className="link" onClick={() => void signOutEverywhere()} title="Ends your sessions on every device">
+          Sign out everywhere
+        </button>
+      </header>
+      <main className="list">
+        {canCreate ? (
+          <form className="new-doc" onSubmit={create}>
+            <input placeholder="New document title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+            <button className="primary">New document</button>
+          </form>
+        ) : (
+          me && <p className="muted">You have a guest account, so you can work on documents shared with you but can't create new ones.</p>
+        )}
+        {error && <p className="error">{error}</p>}
+        {docs === null ? (
+          <p className="muted">Loading…</p>
+        ) : docs.length === 0 ? (
+          <p className="muted">No documents yet.{canCreate ? ' Create one above, or ask a teammate to share one with you.' : ''}</p>
+        ) : (
+          <ul className="docs">
+            {docs.map((d) => (
+              <li key={d.id}>
+                <a href={`#/d/${d.id}`}>{d.title}</a>
+                <span className={`role role-${d.role}`}>{d.role}</span>
+                <span className="muted small">
+                  {d.role === 'owner' ? 'You' : d.owner_name} · {new Date(d.updated_at).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </div>
+  );
+}

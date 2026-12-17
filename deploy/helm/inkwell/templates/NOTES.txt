@@ -1,0 +1,6 @@
+Inkwell is deploying to https://{{ .Values.host }}
+
+  kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+WebSockets are routed by consistent hash on /ws/<doc id>; scale the server
+Deployment (or let the HPA do it) and only ~1/N of documents move.

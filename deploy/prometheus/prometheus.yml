@@ -1,0 +1,6 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: inkwell-sync
+    static_configs:
+      - targets: ['sync1:4000', 'sync2:4000', 'sync3:4000']

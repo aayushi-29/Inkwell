@@ -1,0 +1,92 @@
+# Full stack: 3 sync servers behind Nginx, Postgres, Redis, Prometheus, Grafana.
+#   docker compose up --build
+#   open http://localhost:8080        (app)
+#   open http://localhost:3000        (Grafana, anonymous viewer)
+name: inkwell
+
+x-sync: &sync
+  build: { context: ., dockerfile: Dockerfile.server }
+  image: inkwell-server:local
+  restart: unless-stopped
+  environment: &sync-env
+    NODE_ENV: production
+    DATABASE_URL: postgres://inkwell:inkwell@postgres:5432/inkwell
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-32chars-min}
+    CORS_ORIGIN: http://localhost:8080
+    AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-20}
+    # Emails that become workspace admins when they sign up.
+    ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@example.com}
+    # Believe X-Forwarded-For only from the gateway's fixed address. Requests
+    # sent straight to a server port (4001-4003) cannot fake their IP.
+    TRUST_PROXY: 172.28.0.10
+    LOG_LEVEL: info
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  stop_grace_period: 20s
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: inkwell, POSTGRES_PASSWORD: inkwell, POSTGRES_DB: inkwell }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U inkwell'], interval: 3s, retries: 20 }
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    healthcheck: { test: ['CMD', 'redis-cli', 'ping'], interval: 3s, retries: 20 }
+
+  sync1:
+    <<: *sync
+    environment: { <<: *sync-env, NODE_ID: sync1 }
+    ports: ['4001:4000']
+  sync2:
+    <<: *sync
+    environment: { <<: *sync-env, NODE_ID: sync2 }
+    ports: ['4002:4000']
+  sync3:
+    <<: *sync
+    environment: { <<: *sync-env, NODE_ID: sync3 }
+    ports: ['4003:4000']
+
+  # Gateway: load balancer + per-IP limits + the web app (deploy/nginx).
+  web:
+    build: { context: ., dockerfile: Dockerfile.web }
+    image: inkwell-web:local
+    ports: ['8080:8080']
+    depends_on: [sync1, sync2, sync3]
+    networks: { default: { ipv4_address: 172.28.0.10 } }
+    # Defaults are in Dockerfile.web. Load tests raise them, because all the
+    # simulated users come from one IP: see loadtest.env.
+    environment:
+      GATEWAY_AUTH_RATE: ${GATEWAY_AUTH_RATE:-5r/s}
+      GATEWAY_AUTH_BURST: ${GATEWAY_AUTH_BURST:-10}
+      GATEWAY_API_RATE: ${GATEWAY_API_RATE:-30r/s}
+      GATEWAY_API_BURST: ${GATEWAY_API_BURST:-60}
+      GATEWAY_WS_RATE: ${GATEWAY_WS_RATE:-10r/s}
+      GATEWAY_WS_BURST: ${GATEWAY_WS_BURST:-50}
+      GATEWAY_WS_CONN_PER_IP: ${GATEWAY_WS_CONN_PER_IP:-50}
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes: ['./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro']
+    ports: ['9090:9090']
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ['3000:3000']
+
+networks:
+  default:
+    ipam: { config: [{ subnet: 172.28.0.0/24 }] }
+
+volumes:
+  pgdata:

@@ -1,0 +1,27 @@
+# In Kubernetes the ingress does the routing, so the web pods only serve the
+# built single page app (the image's gateway config is replaced here).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "inkwell.name" . }}-web
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    events { worker_connections 1024; }
+    http {
+      include /etc/nginx/mime.types;
+      server_tokens off;
+      client_body_temp_path /tmp/body; proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fcgi; uwsgi_temp_path /tmp/uwsgi; scgi_temp_path /tmp/scgi;
+      server {
+        listen 8080;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        add_header Content-Security-Policy "default-src 'self'; connect-src 'self' wss:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" always;
+        location /assets/ { root /usr/share/nginx/html; expires 1y; add_header Cache-Control "public, immutable"; }
+        location / { root /usr/share/nginx/html; try_files $uri /index.html; }
+        location = /nginx-health { return 200 "ok"; }
+      }
+    }

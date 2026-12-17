@@ -1,0 +1,142 @@
+export type SystemRole = 'admin' | 'member' | 'guest';
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  system_role?: SystemRole;
+}
+/** What GET /api/me returns: the account plus what its workspace role allows. */
+export interface Me extends User {
+  system_role: SystemRole;
+  permissions: string[];
+}
+export type Role = 'owner' | 'editor' | 'commenter' | 'viewer';
+export interface CommentReply {
+  id: string;
+  author_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+}
+export interface CommentThread {
+  id: string;
+  author_id: string;
+  author_name: string;
+  anchor_from: string;
+  anchor_to: string;
+  quote: string;
+  created_at: string;
+  resolved_at: string | null;
+  resolved_by_name: string | null;
+  replies: CommentReply[];
+}
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  system_role: SystemRole;
+  disabled_at: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  docs_owned: number;
+}
+export interface AuditEvent {
+  id: string;
+  doc_id: string | null;
+  action: string;
+  detail: Record<string, unknown> | null;
+  created_at: string;
+  actor_email: string | null;
+}
+export interface DocSummary {
+  id: string;
+  title: string;
+  role: Role;
+  owner_name: string;
+  updated_at: string;
+}
+export interface Member {
+  user_id: string;
+  email: string;
+  name: string;
+  role: Role;
+}
+export interface Version {
+  id: string;
+  name: string;
+  created_at: string;
+  created_by_name: string | null;
+  bytes: number;
+}
+
+const KEY = 'inkwell.session';
+
+export function getSession(): { token: string; user: User } | null {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+export function setSession(s: { token: string; user: User } | null) {
+  if (s) localStorage.setItem(KEY, JSON.stringify(s));
+  else localStorage.removeItem(KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+  /** Losing access or a deleted document should not be retried. */
+  get fatal() {
+    return this.status === 401 || this.status === 403 || this.status === 404;
+  }
+}
+
+export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const s = getSession();
+  const res = await fetch(path, {
+    method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
+    headers: {
+      ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(s ? { authorization: `Bearer ${s.token}` } : {}),
+    },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.status === 401 && s) {
+    setSession(null);
+    // Setting the same hash fires no event, so reload to show the sign-in page.
+    if (location.hash === '#/login') location.reload();
+    else location.hash = '#/login';
+  }
+  const data = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string })?.error ?? res.statusText);
+  return data as T;
+}
+
+/** Signs this account out on every device, then locally. */
+export async function signOutEverywhere() {
+  try {
+    await api('/api/auth/logout-all', { body: {} });
+  } finally {
+    setSession(null);
+    location.hash = '#/login';
+    location.reload();
+  }
+}
+
+export const wsBase = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+
+export const getTicket = (docId: string) => async () =>
+  (await api<{ ticket: string }>('/api/ws-ticket', { body: { docId } })).ticket;
+
+const COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0ca678', '#d6336c', '#4263eb'];
+export function colorFor(id: string): string {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return COLORS[h % COLORS.length]!;
+}

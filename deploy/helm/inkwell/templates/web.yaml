@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "inkwell.name" . }}-web
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels: {{- include "inkwell.webSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "inkwell.labels" . | nindent 8 }}
+        app.kubernetes.io/component: web
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/web-configmap.yaml") . | sha256sum | trunc 12 }}
+    spec:
+      securityContext: { runAsUser: 101, runAsGroup: 101 }
+      containers:
+        - name: web
+          image: "{{ .Values.image.web.repository }}:{{ .Values.image.web.tag }}"
+          imagePullPolicy: {{ .Values.image.web.pullPolicy }}
+          ports: [{ name: http, containerPort: 8080 }]
+          # The image ships a Compose gateway template; here the ingress does the
+          # routing, so skip it and use the static-only config from the ConfigMap.
+          env: [{ name: NGINX_ENVSUBST_TEMPLATE_DIR, value: /nonexistent }]
+          readinessProbe: { httpGet: { path: /nginx-health, port: http } }
+          volumeMounts:
+            - { name: conf, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf }
+            - { name: tmp, mountPath: /tmp }
+          resources: {{- toYaml .Values.web.resources | nindent 12 }}
+          securityContext: {{- include "inkwell.securityContext" . | nindent 12 }}
+      volumes:
+        - name: conf
+          configMap: { name: {{ include "inkwell.name" . }}-web }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "inkwell.name" . }}-web
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "inkwell.webSelector" . | nindent 4 }}
+  ports: [{ name: http, port: 80, targetPort: http }]

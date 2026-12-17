@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "inkwell.name" . }}-server
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  selector: {{- include "inkwell.serverSelector" . | nindent 4 }}
+  ports: [{ name: http, port: 4000, targetPort: http }]

@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1.7
+# Optional: behind a TLS-inspecting proxy, pass its CA with
+#   docker build --secret id=npm_ca,src=/path/to/ca.crt ...
+# The CA is mounted only for npm ci and never stored in an image layer.
+# ---- build -------------------------------------------------------------------
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/client/package.json packages/client/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY tools/loadtest/package.json tools/loadtest/
+RUN --mount=type=secret,id=npm_ca,required=false \
+    if [ -s /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \
+    npm ci --ignore-scripts
+COPY packages/protocol packages/protocol
+COPY packages/client packages/client
+COPY apps/server apps/server
+COPY tools/copy-migrations.mjs tools/
+RUN npm run build -w @inkwell/protocol -w @inkwell/server
+
+# ---- runtime: production dependencies only, non-root ------------------------
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/client/package.json packages/client/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY tools/loadtest/package.json tools/loadtest/
+RUN --mount=type=secret,id=npm_ca,required=false \
+    if [ -s /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \
+    npm ci --omit=dev --ignore-scripts -w @inkwell/server -w @inkwell/protocol && npm cache clean --force
+COPY --from=build /app/packages/protocol/dist packages/protocol/dist
+COPY --from=build /app/apps/server/dist apps/server/dist
+USER node
+EXPOSE 4000
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:4000/healthz || exit 1
+CMD ["node", "--enable-source-maps", "apps/server/dist/index.js"]

@@ -1,0 +1,20 @@
+{{- if .Values.networkPolicy.enabled }}
+# The sync servers trust X-Forwarded-For from the pod network, so nothing but
+# the ingress controller may talk to them; Prometheus may scrape /metrics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "inkwell.name" . }}-server
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "inkwell.serverSelector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }} }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }} }
+      ports: [{ port: 4000, protocol: TCP }]
+{{- end }}

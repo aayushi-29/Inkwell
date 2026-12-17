@@ -1,0 +1,21 @@
+{
+  "name": "@inkwell/loadtest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/loadtest.ts",
+    "gateway-check": "tsx src/gateway-check.ts",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@inkwell/client": "1.0.0",
+    "@inkwell/protocol": "1.0.0",
+    "ws": "^8.18.3",
+    "yjs": "^13.6.27"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0",
+    "@types/ws": "^8.18.1"
+  }
+}

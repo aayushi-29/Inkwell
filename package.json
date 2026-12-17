@@ -1,0 +1,33 @@
+{
+  "name": "inkwell",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/protocol",
+    "packages/client",
+    "apps/server",
+    "apps/web",
+    "tools/loadtest"
+  ],
+  "scripts": {
+    "build": "npm run build -w @inkwell/protocol -w @inkwell/client -w @inkwell/server -w @inkwell/web",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
+    "test": "npm run test -w @inkwell/protocol -w @inkwell/client -w @inkwell/server",
+    "test:integration": "npm run test:integration -w @inkwell/server",
+    "lint": "eslint .",
+    "test:e2e": "playwright test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.18.0",
+    "eslint": "^10.17.0",
+    "globals": "^16.4.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

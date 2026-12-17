@@ -1,0 +1,123 @@
+{
+  "at": "2026-12-14T06:02:00.240Z",
+  "base": "http://localhost:8080",
+  "nodes": [
+    "http://localhost:4001",
+    "http://localhost:4002",
+    "http://localhost:4003"
+  ],
+  "spread": {
+    "documents": 30,
+    "docs_loaded_per_node": {
+      "http://localhost:4001": 0,
+      "http://localhost:4002": 0,
+      "http://localhost:4003": 0
+    },
+    "total_loaded": 0,
+    "extra_editors_on_one_doc": 3
+  },
+  "ws_cap": {
+    "cap": 50,
+    "attempted": 60,
+    "open": 50,
+    "rejected_429": 10,
+    "api_429_while_fetching_tickets": 0
+  },
+  "connections_back_to_baseline": true,
+  "auth_flood": {
+    "sent_at_once": 40,
+    "refused_by_gateway_429": 29,
+    "reached_servers": 11,
+    "statuses": [
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429
+    ]
+  },
+  "xff_spoofing": {
+    "server_limit_per_minute": 20,
+    "via_gateway": {
+      "attempts_until_server_429": null,
+      "gateway_429s": 0
+    },
+    "straight_to_server": {
+      "attempts_until_server_429": 21,
+      "gateway_429s": 0
+    }
+  },
+  "checks": [
+    {
+      "name": "documents spread over every server",
+      "pass": false,
+      "detail": "per server: 0 / 0 / 0"
+    },
+    {
+      "name": "each document is open on exactly one server (sticky routing)",
+      "pass": false,
+      "detail": "0 documents in memory for 30 documents and 33 sockets"
+    },
+    {
+      "name": "open WebSockets per IP capped at 50",
+      "pass": true,
+      "detail": "50 open, 10 refused with 429"
+    },
+    {
+      "name": "/metrics and /healthz not exposed through the gateway",
+      "pass": true,
+      "detail": "both return the web app, not server data"
+    },
+    {
+      "name": "sign-in flood cut off at the gateway",
+      "pass": true,
+      "detail": "29 of 40 refused by the gateway, 11 reached a server"
+    },
+    {
+      "name": "fake X-Forwarded-For does not reset the sign-in limit (through the gateway)",
+      "pass": false,
+      "detail": "never limited in 30 attempts"
+    },
+    {
+      "name": "fake X-Forwarded-For does not reset the sign-in limit (straight to a server port)",
+      "pass": true,
+      "detail": "limited at attempt 21"
+    }
+  ],
+  "passed": false
+}

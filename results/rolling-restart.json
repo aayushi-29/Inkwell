@@ -1,0 +1,31 @@
+{
+  "docs": 60,
+  "clientsPerDoc": 8,
+  "connections": 480,
+  "targets": 1,
+  "ratePerClient": 2,
+  "durationSec": 50.002,
+  "editsSent": 47493,
+  "editsPerSec": 950,
+  "deliveries": 324914,
+  "deliveriesPerSec": 6498,
+  "deliveryRatio": 0.977,
+  "latencyMs": {
+    "p50": 2,
+    "p95": 41,
+    "p99": 195,
+    "max": 1339,
+    "over500": 395,
+    "over1000": 13
+  },
+  "connectMs": {
+    "p50": 509,
+    "p99": 802
+  },
+  "reconnects": 688,
+  "fatal": 0,
+  "settleMs": 1863,
+  "clientsNotReconnected": 0,
+  "docsDiverged": 0,
+  "docsDifferentFromServer": 0
+}

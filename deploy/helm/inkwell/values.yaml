@@ -1,0 +1,67 @@
+# Postgres and Redis are expected to be managed services (or installed
+# separately); the chart deploys only the stateless parts.
+image:
+  server: { repository: ghcr.io/example/inkwell-server, tag: "1.0.0", pullPolicy: IfNotPresent }
+  web: { repository: ghcr.io/example/inkwell-web, tag: "1.0.0", pullPolicy: IfNotPresent }
+
+host: inkwell.example.com
+ingress:
+  className: nginx
+  tls: { enabled: true, secretName: inkwell-tls }
+  # Per client IP, enforced by ingress-nginx before traffic reaches a pod.
+  # ingress-nginx replaces X-Forwarded-For with the real client address unless
+  # use-forwarded-headers is turned on, so clients cannot fake their IP.
+  limits:
+    authRps: 5            # /api/auth/ (sign up, sign in)
+    apiRps: 30            # rest of /api/
+    wsConnections: 50     # open WebSockets per IP
+    wsRps: 10             # new WebSockets per second per IP
+
+# Either give the values here (a Secret is created) or point at an existing one
+# with keys DATABASE_URL, REDIS_URL and JWT_SECRET.
+secrets:
+  existingSecret: ""
+  databaseUrl: ""
+  redisUrl: ""
+  jwtSecret: ""
+
+server:
+  replicas: 3
+  env:
+    LOG_LEVEL: info
+    FLUSH_INTERVAL_MS: "100"
+    COMPACT_THRESHOLD: "100"
+    AUTH_RATE_LIMIT: "20"
+    LOGIN_MAX_FAILS: "5"
+    LOGIN_LOCK_SECONDS: "900"
+    # How long a server reuses a user's session check (suspended? signed out
+    # everywhere?). Changes still apply at once: the same Redis message that
+    # closes their editors also clears the cache on every server.
+    SESSION_CACHE_MS: "5000"
+    # Comma separated emails that become workspace admins when they sign up.
+    ADMIN_EMAILS: ""
+    # Which proxies' X-Forwarded-For to believe: the ingress controller's pod
+    # network. The NetworkPolicy below makes sure only it can reach the pods.
+    TRUST_PROXY: "uniquelocal"
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 12, targetCPU: 65 }
+  # Time for the endpoint to leave the Service before the server starts draining.
+  preStopSleepSeconds: 5
+  terminationGracePeriodSeconds: 30
+
+web:
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+# Only the ingress controller (and Prometheus) may connect to the sync servers.
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+
+serviceMonitor:
+  enabled: false   # set true if the Prometheus Operator is installed

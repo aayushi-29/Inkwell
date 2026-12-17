@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+.env
+coverage/
+e2e/.output/
+playwright-report/

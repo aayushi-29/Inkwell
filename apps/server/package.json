@@ -1,0 +1,40 @@
+{
+  "name": "@inkwell/server",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../../tools/copy-migrations.mjs",
+    "typecheck": "tsc -p . --noEmit",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "migrate": "node dist/db/migrate.js",
+    "test": "vitest run --dir test/unit",
+    "test:integration": "vitest run --dir test/integration"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@inkwell/protocol": "1.0.0",
+    "fastify": "^5.6.0",
+    "ioredis": "^5.8.0",
+    "jose": "^6.1.0",
+    "lib0": "^0.2.121",
+    "pg": "^8.16.0",
+    "pino": "^10.0.0",
+    "prom-client": "^15.1.3",
+    "ws": "^8.18.3",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.27",
+    "zod": "^4.1.0",
+    "@fastify/static": "^8.2.0"
+  },
+  "devDependencies": {
+    "@inkwell/client": "1.0.0",
+    "@types/node": "^22.18.0",
+    "@types/pg": "^8.15.0",
+    "@types/ws": "^8.18.1",
+    "fast-check": "^4.3.0",
+    "tsx": "^4.20.0",
+    "vitest": "^5.1.2"
+  }
+}

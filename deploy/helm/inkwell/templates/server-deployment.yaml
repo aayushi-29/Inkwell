@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "inkwell.name" . }}-server
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  {{- if not .Values.server.autoscaling.enabled }}
+  replicas: {{ .Values.server.replicas }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: {{- include "inkwell.serverSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "inkwell.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "4000"
+        prometheus.io/path: /metrics
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.server.terminationGracePeriodSeconds }}
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "inkwell.serverSelector" . | nindent 14 }}
+      containers:
+        - name: server
+          image: "{{ .Values.image.server.repository }}:{{ .Values.image.server.tag }}"
+          imagePullPolicy: {{ .Values.image.server.pullPolicy }}
+          ports: [{ name: http, containerPort: 4000 }]
+          env:
+            - { name: NODE_ENV, value: production }
+            - { name: PORT, value: "4000" }
+            - name: NODE_ID
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - { name: CORS_ORIGIN, value: "https://{{ .Values.host }}" }
+            {{- range $k, $v := .Values.server.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          envFrom:
+            - secretRef: { name: {{ include "inkwell.secretName" . }} }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 3
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            # Let the endpoint leave the Service and ingress first, then SIGTERM
+            # starts the graceful drain (flush, close 1012, flush, exit).
+            preStop:
+              exec: { command: ["sleep", "{{ .Values.server.preStopSleepSeconds }}"] }
+          resources: {{- toYaml .Values.server.resources | nindent 12 }}
+          securityContext: {{- include "inkwell.securityContext" . | nindent 12 }}

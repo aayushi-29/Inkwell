@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+# Optional: behind a TLS-inspecting proxy, pass its CA with
+#   docker build --secret id=npm_ca,src=/path/to/ca.crt ...
+# The CA is mounted only for npm ci and never stored in an image layer.
+# Builds the React app and serves it from the same Nginx that routes /api and /ws.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/client/package.json packages/client/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY tools/loadtest/package.json tools/loadtest/
+RUN --mount=type=secret,id=npm_ca,required=false \
+    if [ -s /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \
+    npm ci --ignore-scripts
+COPY packages packages
+COPY apps/web apps/web
+RUN npm run build -w @inkwell/protocol -w @inkwell/client -w @inkwell/web
+
+FROM nginx:1.27-alpine
+# Gateway limits, per client IP. Override them in docker-compose.yml.
+ENV GATEWAY_AUTH_RATE=5r/s GATEWAY_AUTH_BURST=10 \
+    GATEWAY_API_RATE=30r/s GATEWAY_API_BURST=60 \
+    GATEWAY_WS_RATE=10r/s  GATEWAY_WS_BURST=50  GATEWAY_WS_CONN_PER_IP=50 \
+    NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx
+# The image's entrypoint renders templates/*.template into NGINX_ENVSUBST_OUTPUT_DIR.
+COPY deploy/nginx/nginx.conf.template /etc/nginx/templates/nginx.conf.template
+COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+EXPOSE 8080

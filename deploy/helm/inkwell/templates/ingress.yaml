@@ -1,0 +1,76 @@
+{{- $tls := .Values.ingress.tls -}}
+# WebSockets: consistent hashing on the path (/ws/<doc id>) so every editor of
+# one document lands on the same server. The ticket is in the query string,
+# so $uri (path only) is used, not $request_uri.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "inkwell.name" . }}-ws
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/upstream-hash-by: "$uri"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout http_502 http_503"
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    nginx.ingress.kubernetes.io/limit-connections: {{ .Values.ingress.limits.wsConnections | quote }}
+    nginx.ingress.kubernetes.io/limit-rps: {{ .Values.ingress.limits.wsRps | quote }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if $tls.enabled }}
+  tls: [{ hosts: [{{ .Values.host | quote }}], secretName: {{ $tls.secretName }} }]
+  {{- end }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          - path: /ws/
+            pathType: Prefix
+            backend: { service: { name: {{ include "inkwell.name" . }}-server, port: { name: http } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "inkwell.name" . }}-http
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/load-balance: ewma
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    nginx.ingress.kubernetes.io/limit-rps: {{ .Values.ingress.limits.apiRps | quote }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if $tls.enabled }}
+  tls: [{ hosts: [{{ .Values.host | quote }}], secretName: {{ $tls.secretName }} }]
+  {{- end }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          - path: /api/
+            pathType: Prefix
+            backend: { service: { name: {{ include "inkwell.name" . }}-server, port: { name: http } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ include "inkwell.name" . }}-web, port: { name: http } } }
+---
+# Sign in and sign up get a tighter per-IP limit than the rest of the API.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "inkwell.name" . }}-auth
+  labels: {{- include "inkwell.labels" . | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "16k"
+    nginx.ingress.kubernetes.io/limit-rps: {{ .Values.ingress.limits.authRps | quote }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if $tls.enabled }}
+  tls: [{ hosts: [{{ .Values.host | quote }}], secretName: {{ $tls.secretName }} }]
+  {{- end }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          - path: /api/auth/
+            pathType: Prefix
+            backend: { service: { name: {{ include "inkwell.name" . }}-server, port: { name: http } } }
