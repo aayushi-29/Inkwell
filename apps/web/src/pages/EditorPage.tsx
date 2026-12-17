@@ -11,6 +11,7 @@ import { api, colorFor, getTicket, wsBase, type CommentThread, type Role, type U
 import { Toolbar } from '../components/Toolbar';
 import { Presence } from '../components/Presence';
 import { ShareDialog } from '../components/ShareDialog';
+import { ResizablePanel } from '../components/ResizablePanel';
 import { HistoryPanel } from '../components/HistoryPanel';
 import { CommentsPanel, type Draft } from '../components/CommentsPanel';
 import { SuggestionMarks, createSuggestionExtension, type SuggestCtl } from '../editor/suggestions';
@@ -245,22 +246,26 @@ export function EditorPage({ docId, user }: Props) {
           )}
           <EditorContent editor={editor} className="editor" />
         </main>
-        {panel === 'share' && <ShareDialog docId={docId} onClose={() => setPanel(null)} onTransferred={() => setPanel(null)} />}
-        {panel === 'history' && <HistoryPanel docId={docId} canEdit={canEdit} onClose={() => setPanel(null)} />}
-        {panel === 'comments' && editor && (
-          <CommentsPanel
-            docId={docId}
-            editor={editor}
-            role={role}
-            me={user.id}
-            threads={threads}
-            active={activeThread}
-            draft={draft}
-            onDraftDone={() => setDraft(null)}
-            onSelect={setActiveThread}
-            reload={loadComments}
-            onClose={() => setPanel(null)}
-          />
+        {panel && (
+          <ResizablePanel>
+            {panel === 'share' && <ShareDialog docId={docId} onClose={() => setPanel(null)} onTransferred={() => setPanel(null)} />}
+            {panel === 'history' && <HistoryPanel docId={docId} canEdit={canEdit} onClose={() => setPanel(null)} />}
+            {panel === 'comments' && editor && (
+              <CommentsPanel
+                docId={docId}
+                editor={editor}
+                role={role}
+                me={user.id}
+                threads={threads}
+                active={activeThread}
+                draft={draft}
+                onDraftDone={() => setDraft(null)}
+                onSelect={setActiveThread}
+                reload={loadComments}
+                onClose={() => setPanel(null)}
+              />
+            )}
+          </ResizablePanel>
         )}
       </div>
     </div>

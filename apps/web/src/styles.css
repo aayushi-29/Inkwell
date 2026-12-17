@@ -138,8 +138,8 @@ a.primary.button-like:hover { box-shadow: 0 6px 18px rgba(59, 91, 219, .38); }
 .empty-state p:first-of-type { font-weight: 600; margin: 4px 0 0; }
 .empty-icon { width: 48px; height: 48px; border-radius: 50%; background: #edf2ff; display: grid; place-items: center; }
 
-.workspace { flex: 1; display: flex; }
-.editor-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 80px; }
+.workspace { flex: 1; display: flex; min-height: 0; }
+.editor-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 80px; overflow: auto; }
 .toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; margin-bottom: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
 .toolbar button { padding: 4px 9px; font-size: 13px; }
 .toolbar button.active { background: #edf2ff; border-color: #bac8ff; }
@@ -158,8 +158,20 @@ a.primary.button-like:hover { box-shadow: 0 6px 18px rgba(59, 91, 219, .38); }
 .avatar { width: 28px; height: 28px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 2px solid #fff; margin-left: -6px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .avatar.more { background: var(--off); }
 
-.panel { width: 340px; background: var(--paper); border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel { width: 340px; background: var(--paper); border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .panel.wide { width: 460px; }
+
+/* A panel inside a ResizablePanel takes the wrapper's (user-adjustable) width instead of its own default. */
+.panel-resizer-wrap { position: relative; flex-shrink: 0; display: flex; }
+.panel-resizer-wrap .panel { width: 100%; }
+.panel-resize-handle {
+  position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 5;
+}
+.panel-resize-handle::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--line); transition: background .15s ease; }
+.panel-resize-handle:hover::after { background: var(--accent); width: 2px; left: 3.5px; }
+/* While dragging, stop text/selection from fighting the resize and show the resize cursor everywhere. */
+body.resizing-col { cursor: col-resize; user-select: none; }
+body.resizing-col .panel-resize-handle::after { background: var(--accent); width: 2px; left: 3.5px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .panel h2 { font-size: 16px; margin: 0; }
 .panel-subhead { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 4px 0 2px; }
