@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { api, type AdminUser, type AuditEvent, type SystemRole, type User } from '../api';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 const ROLE_LABEL: Record<SystemRole, string> = { admin: 'Admin', member: 'Member', guest: 'Guest' };
 
@@ -59,10 +61,13 @@ export function AdminPage({ user }: { user: User }) {
   return (
     <div className="page">
       <header className="topbar">
-        <a href="#/">← Documents</a>
+        <a href="#/" className="link">
+          <ArrowLeft size={15} /> Documents
+        </a>
         <strong>Admin</strong>
         <span className="spacer" />
         <span className="muted">{user.name}</span>
+        <ThemeToggle />
       </header>
       <main className="list admin">
         {error && <p className="error">{error}</p>}

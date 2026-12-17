@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, setSession, type User } from '../api';
 import { PasswordField } from '../components/PasswordField';
 import { BrandMark } from '../components/Brand';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { PENDING_JOIN_KEY } from '../join';
 
 export function Login({ initialMode = 'login' }: { initialMode?: 'login' | 'signup' }) {
@@ -41,10 +42,13 @@ export function Login({ initialMode = 'login' }: { initialMode?: 'login' | 'sign
 
   return (
     <div className="auth">
-      <a href="#/" className="wordmark wordmark-sm auth-back">
-        <BrandMark size={22} />
-        <strong>Inkwell</strong>
-      </a>
+      <div className="auth-top">
+        <a href="#/" className="wordmark wordmark-sm auth-back">
+          <BrandMark size={22} />
+          <strong>Inkwell</strong>
+        </a>
+        <ThemeToggle />
+      </div>
       <form className="card auth-card" onSubmit={submit}>
         <h2>{mode === 'login' ? 'Sign in' : 'Create your account'}</h2>
         <p className="muted small">

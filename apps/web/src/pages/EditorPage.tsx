@@ -6,14 +6,18 @@ import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import Placeholder from '@tiptap/extension-placeholder';
+import { History, ListTree, MessageSquare, Maximize2, MessageSquarePlus, Minimize2, Users } from 'lucide-react';
 import { CollabProvider, type Status } from '@inkwell/client';
 import { api, colorFor, getTicket, wsBase, type CommentThread, type Role, type User } from '../api';
+import { BrandMark } from '../components/Brand';
 import { Toolbar } from '../components/Toolbar';
 import { Presence } from '../components/Presence';
 import { ShareDialog } from '../components/ShareDialog';
 import { ResizablePanel } from '../components/ResizablePanel';
 import { HistoryPanel } from '../components/HistoryPanel';
+import { OutlinePanel } from '../components/OutlinePanel';
 import { CommentsPanel, type Draft } from '../components/CommentsPanel';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { SuggestionMarks, createSuggestionExtension, type SuggestCtl } from '../editor/suggestions';
 import { anchorsFor, createCommentsExtension, refreshComments, selectedRange, type CommentCtl } from '../editor/comments';
 
@@ -43,7 +47,8 @@ export function EditorPage({ docId, user }: Props) {
   const [role, setRole] = useState<Role | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [panel, setPanel] = useState<'share' | 'history' | 'comments' | null>(null);
+  const [panel, setPanel] = useState<'share' | 'history' | 'comments' | 'outline' | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
   const [threads, setThreads] = useState<CommentThread[]>([]);
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -117,6 +122,14 @@ export function EditorPage({ docId, user }: Props) {
     if (synced) void loadComments();
   }, [synced, loadComments]);
 
+  // Focus mode hides the surrounding chrome so there's nothing but the page; Escape backs out of it.
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFocusMode(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusMode]);
+
   const editor = useEditor(
     {
       extensions: [
@@ -188,53 +201,95 @@ export function EditorPage({ docId, user }: Props) {
   const statusClass = !online ? 'off' : status === 'connected' && synced ? 'ok' : 'warn';
 
   return (
-    <div className="page">
-      <header className="topbar">
-        <a href="#/" className="brand">
-          Inkwell
-        </a>
-        <input
-          className="title"
-          value={title}
-          disabled={!canEdit}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={saveTitle}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          aria-label="Document title"
-        />
-        <span className={`status ${statusClass}`} role="status">
-          {statusText}
-        </span>
-        <span className="spacer" />
-        <Presence provider={provider} self={doc.clientID} />
-        {role === 'viewer' && <span className="role role-viewer">View only</span>}
-        {role === 'commenter' && <span className="role role-viewer">Can comment</span>}
-        {canEdit && (
-          <select
-            aria-label="Mode"
-            value={suggesting ? 'suggesting' : 'editing'}
-            onChange={(e) => setSuggesting(e.target.value === 'suggesting')}
-            data-testid="mode"
+    <div className={`page${focusMode ? ' focus-mode' : ''}`}>
+      {!focusMode && (
+        <header className="topbar">
+          <a href="#/" className="wordmark wordmark-sm">
+            <BrandMark size={20} />
+            <strong>Inkwell</strong>
+          </a>
+          <input
+            className="title"
+            value={title}
+            disabled={!canEdit}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={saveTitle}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            aria-label="Document title"
+          />
+          <span className={`status ${statusClass}`} role="status">
+            {statusText}
+          </span>
+          <span className="spacer" />
+          <Presence provider={provider} self={doc.clientID} />
+          {role === 'viewer' && <span className="role role-viewer">View only</span>}
+          {role === 'commenter' && <span className="role role-viewer">Can comment</span>}
+          {canEdit && (
+            <select
+              aria-label="Mode"
+              value={suggesting ? 'suggesting' : 'editing'}
+              onChange={(e) => setSuggesting(e.target.value === 'suggesting')}
+              data-testid="mode"
+            >
+              <option value="editing">Editing</option>
+              <option value="suggesting">Suggesting</option>
+            </select>
+          )}
+          {canComment && (
+            <button onMouseDown={(e) => e.preventDefault()} onClick={startComment} title="Comment on the selected text">
+              <MessageSquarePlus size={15} /> Comment
+            </button>
+          )}
+          <button
+            className={panel === 'outline' ? 'active' : ''}
+            onClick={() => setPanel(panel === 'outline' ? null : 'outline')}
+            title="Outline"
           >
-            <option value="editing">Editing</option>
-            <option value="suggesting">Suggesting</option>
-          </select>
-        )}
-        {canComment && (
-          <button onMouseDown={(e) => e.preventDefault()} onClick={startComment} title="Comment on the selected text">
-            Comment
+            <ListTree size={15} /> Outline
           </button>
-        )}
-        <button onClick={() => setPanel(panel === 'comments' ? null : 'comments')} data-testid="comments-toggle">
-          Comments{openThreads ? ` (${openThreads})` : ''}
+          <button
+            className={panel === 'comments' ? 'active' : ''}
+            onClick={() => setPanel(panel === 'comments' ? null : 'comments')}
+            data-testid="comments-toggle"
+            title="Comments"
+          >
+            <MessageSquare size={15} /> Comments{openThreads ? ` (${openThreads})` : ''}
+          </button>
+          <button
+            className={panel === 'history' ? 'active' : ''}
+            onClick={() => setPanel(panel === 'history' ? null : 'history')}
+            title="Version history"
+          >
+            <History size={15} /> History
+          </button>
+          {role === 'owner' && (
+            <button
+              className={`primary${panel === 'share' ? ' active' : ''}`}
+              onClick={() => setPanel(panel === 'share' ? null : 'share')}
+              title="Share"
+            >
+              <Users size={15} /> Share
+            </button>
+          )}
+          <span className="topbar-sep" aria-hidden="true" />
+          <ThemeToggle />
+          <button
+            className="icon-button"
+            onClick={() => {
+              setPanel(null);
+              setFocusMode(true);
+            }}
+            title="Focus mode (hide everything but the page)"
+          >
+            <Maximize2 size={16} />
+          </button>
+        </header>
+      )}
+      {focusMode && (
+        <button className="icon-button focus-exit" onClick={() => setFocusMode(false)} title="Exit focus mode (Esc)">
+          <Minimize2 size={16} />
         </button>
-        <button onClick={() => setPanel(panel === 'history' ? null : 'history')}>History</button>
-        {role === 'owner' && (
-          <button className="primary" onClick={() => setPanel(panel === 'share' ? null : 'share')}>
-            Share
-          </button>
-        )}
-      </header>
+      )}
       {fatal && <div className="banner">{fatal}</div>}
       <div className="workspace">
         <main className="editor-wrap">
@@ -246,10 +301,11 @@ export function EditorPage({ docId, user }: Props) {
           )}
           <EditorContent editor={editor} className="editor" />
         </main>
-        {panel && (
+        {panel && !focusMode && (
           <ResizablePanel>
             {panel === 'share' && <ShareDialog docId={docId} onClose={() => setPanel(null)} onTransferred={() => setPanel(null)} />}
             {panel === 'history' && <HistoryPanel docId={docId} canEdit={canEdit} onClose={() => setPanel(null)} />}
+            {panel === 'outline' && editor && <OutlinePanel editor={editor} onClose={() => setPanel(null)} />}
             {panel === 'comments' && editor && (
               <CommentsPanel
                 docId={docId}

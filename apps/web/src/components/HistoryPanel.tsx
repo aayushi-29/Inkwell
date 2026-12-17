@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import * as Y from 'yjs';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -72,8 +73,8 @@ export function HistoryPanel({ docId, canEdit, onClose }: { docId: string; canEd
     <aside className="panel wide" aria-label="Version history">
       <div className="panel-head">
         <h2>Version history</h2>
-        <button className="link" onClick={onClose} aria-label="Close">
-          ✕
+        <button className="icon-button" onClick={onClose} aria-label="Close">
+          <X size={16} />
         </button>
       </div>
       {canEdit && (

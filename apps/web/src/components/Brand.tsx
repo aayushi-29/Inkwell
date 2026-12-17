@@ -9,8 +9,8 @@ export function BrandMark({ size = 22 }: { size?: number }) {
       <path d="M9.5 14.5 4 20" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
       <defs>
         <linearGradient id="inkwell-quill" x1="4" y1="20" x2="20" y2="4" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#3b5bdb" />
-          <stop offset="1" stopColor="#7048e8" />
+          <stop stopColor="#8a5a2b" />
+          <stop offset="1" stopColor="#1d3557" />
         </linearGradient>
       </defs>
     </svg>
@@ -27,7 +27,7 @@ export function CheckBadge() {
   );
 }
 
-const PALETTE = ['#3b5bdb', '#2f9e44', '#e8590c', '#ae3ec9', '#0ca678', '#d6336c', '#1c7ed6', '#f08c00'];
+const PALETTE = ['#8a3b2b', '#2f6b5e', '#3a4f73', '#8a6a2f', '#6a3b6e', '#4f6b3a', '#a1543a', '#45506b'];
 function colorFor(id: string): string {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;

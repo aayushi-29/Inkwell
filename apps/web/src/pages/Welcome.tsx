@@ -1,4 +1,5 @@
 import { BrandMark, CheckBadge } from '../components/Brand';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 const FEATURES: { title: string; body: string }[] = [
   { title: 'Real-time collaboration', body: 'See everyone\u2019s cursor and edits land live, with no save button.' },
@@ -22,6 +23,7 @@ export function Welcome() {
           <strong>Inkwell</strong>
         </span>
         <nav className="welcome-nav">
+          <ThemeToggle />
           <a href="#/login" className="link">
             Sign in
           </a>

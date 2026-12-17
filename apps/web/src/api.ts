@@ -153,7 +153,7 @@ export const wsBase = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://
 export const getTicket = (docId: string) => async () =>
   (await api<{ ticket: string }>('/api/ws-ticket', { body: { docId } })).ticket;
 
-const COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0ca678', '#d6336c', '#4263eb'];
+const COLORS = ['#8a3b2b', '#2f6b5e', '#3a4f73', '#8a6a2f', '#6a3b6e', '#4f6b3a', '#a1543a', '#45506b'];
 export function colorFor(id: string): string {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;

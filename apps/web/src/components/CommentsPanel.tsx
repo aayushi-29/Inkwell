@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useState } from 'react';
+import { X } from 'lucide-react';
 import type { Editor } from '@tiptap/react';
 import { api, type CommentThread, type Role } from '../api';
 import { threadRange } from '../editor/comments';
@@ -63,8 +64,8 @@ export function CommentsPanel({ docId, editor, role, me, threads, active, draft,
     <aside className="panel comments" aria-label="Comments" data-testid="comments-panel">
       <div className="panel-head">
         <h2>Comments</h2>
-        <button className="link" onClick={onClose}>
-          Close
+        <button className="icon-button" onClick={onClose} aria-label="Close">
+          <X size={16} />
         </button>
       </div>
       {error && <p className="error">{error}</p>}

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 
 interface PasswordFieldProps {
   label: string;
@@ -35,7 +36,7 @@ export function PasswordField({ label, value, onChange, autoComplete, minLength,
           aria-label={visible ? 'Hide password' : 'Show password'}
           tabIndex={-1}
         >
-          {visible ? 'Hide' : 'Show'}
+          {visible ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </span>
     </label>

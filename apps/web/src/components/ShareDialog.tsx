@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
 import { api, type Member, type Role } from '../api';
 import { LiveSessionPanel } from './LiveSessionPanel';
 
@@ -54,8 +55,8 @@ export function ShareDialog({ docId, onClose, onTransferred }: { docId: string; 
     <aside className="panel" aria-label="Share">
       <div className="panel-head">
         <h2>Share</h2>
-        <button className="link" onClick={onClose} aria-label="Close">
-          ✕
+        <button className="icon-button" onClick={onClose} aria-label="Close">
+          <X size={16} />
         </button>
       </div>
       <LiveSessionPanel docId={docId} onEnded={load} />
