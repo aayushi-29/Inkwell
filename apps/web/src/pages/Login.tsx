@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, setSession, type User } from '../api';
 import { PasswordField } from '../components/PasswordField';
+import { BrandMark, CheckBadge } from '../components/Brand';
 
 const FEATURES: { title: string; body: string }[] = [
   { title: 'Real-time collaboration', body: 'See everyone\u2019s cursor and edits land live, with no save button.' },
@@ -47,22 +48,32 @@ export function Login() {
     <div className="auth">
       <div className="auth-layout">
         <div className="auth-about">
-          <h1>Inkwell</h1>
+          <div className="wordmark">
+            <BrandMark size={30} />
+            <h1>Inkwell</h1>
+          </div>
+          <p className="tagline">Write together, even offline.</p>
           <p className="muted">
-            A real-time collaborative editor: several people writing the same document at once, online or off, with
-            comments, suggestions and roles to keep everyone\u2019s access right.
+            A real-time collaborative editor: several people writing the same document at once, with comments,
+            suggestions and roles to keep everyone&rsquo;s access right.
           </p>
           <ul className="feature-list">
             {FEATURES.map((f) => (
               <li key={f.title}>
-                <strong>{f.title}</strong>
-                <span className="muted small">{f.body}</span>
+                <CheckBadge />
+                <span>
+                  <strong>{f.title}</strong>
+                  <span className="muted small">{f.body}</span>
+                </span>
               </li>
             ))}
           </ul>
         </div>
-        <form className="card" onSubmit={submit}>
+        <form className="card auth-card" onSubmit={submit}>
           <h2>{mode === 'login' ? 'Sign in' : 'Create your account'}</h2>
+          <p className="muted small">
+            {mode === 'login' ? 'Welcome back \u2014 pick up where you left off.' : 'Takes a few seconds, no card needed.'}
+          </p>
           {mode === 'signup' && (
             <label>
               Name
@@ -90,12 +101,12 @@ export function Login() {
                 autoComplete="new-password"
                 error={mismatch}
               />
-              {mismatch && <p className="error">Passwords don\u2019t match yet.</p>}
+              {mismatch && <p className="error">Passwords don&rsquo;t match yet.</p>}
             </>
           )}
           {error && <p className="error">{error}</p>}
           <button className="primary" disabled={busy || (mode === 'signup' && mismatch)}>
-            {mode === 'login' ? 'Sign in' : 'Create account'}
+            {busy ? 'Please wait\u2026' : mode === 'login' ? 'Sign in' : 'Create account'}
           </button>
           <button
             type="button"

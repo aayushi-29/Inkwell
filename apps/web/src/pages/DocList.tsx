@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, setSession, signOutEverywhere, type DocSummary, type Me, type User } from '../api';
+import { Avatar, BrandMark } from '../components/Brand';
 
 export function DocList({ user }: { user: User }) {
   const [docs, setDocs] = useState<DocSummary[] | null>(null);
@@ -34,7 +35,10 @@ export function DocList({ user }: { user: User }) {
   return (
     <div className="page">
       <header className="topbar">
-        <strong>Inkwell</strong>
+        <span className="wordmark wordmark-sm">
+          <BrandMark size={20} />
+          <strong>Inkwell</strong>
+        </span>
         <span className="muted small topbar-tagline">Real-time collaborative editor</span>
         <span className="spacer" />
         {isAdmin && (
@@ -42,6 +46,7 @@ export function DocList({ user }: { user: User }) {
             Admin
           </a>
         )}
+        <Avatar id={user.id} name={user.name} size={28} />
         <span className="muted">{user.name}</span>
         {me && <span className={`role role-sys-${me.system_role}`}>{me.system_role}</span>}
         <button
@@ -61,16 +66,24 @@ export function DocList({ user }: { user: User }) {
         {canCreate ? (
           <form className="new-doc" onSubmit={create}>
             <input placeholder="New document title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-            <button className="primary">New document</button>
+            <button className="primary">+ New document</button>
           </form>
         ) : (
-          me && <p className="muted">You have a guest account, so you can work on documents shared with you but can't create new ones.</p>
+          me && <p className="muted">You have a guest account, so you can work on documents shared with you but can&rsquo;t create new ones.</p>
         )}
         {error && <p className="error">{error}</p>}
         {docs === null ? (
-          <p className="muted">Loading…</p>
+          <p className="muted">Loading&hellip;</p>
         ) : docs.length === 0 ? (
-          <p className="muted">No documents yet.{canCreate ? ' Create one above, or ask a teammate to share one with you.' : ''}</p>
+          <div className="empty-state">
+            <div className="empty-icon">
+              <BrandMark size={28} />
+            </div>
+            <p>No documents yet</p>
+            <p className="muted small">
+              {canCreate ? 'Create one above, or ask a teammate to share one with you.' : 'Ask a teammate to share a document with you.'}
+            </p>
+          </div>
         ) : (
           <ul className="docs">
             {docs.map((d) => (
@@ -78,7 +91,7 @@ export function DocList({ user }: { user: User }) {
                 <a href={`#/d/${d.id}`}>{d.title}</a>
                 <span className={`role role-${d.role}`}>{d.role}</span>
                 <span className="muted small">
-                  {d.role === 'owner' ? 'You' : d.owner_name} · {new Date(d.updated_at).toLocaleString()}
+                  {d.role === 'owner' ? 'You' : d.owner_name} &middot; {new Date(d.updated_at).toLocaleString()}
                 </span>
               </li>
             ))}
