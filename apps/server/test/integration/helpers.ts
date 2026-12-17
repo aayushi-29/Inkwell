@@ -65,13 +65,23 @@ export interface TestUser {
   token: string;
 }
 
+/**
+ * Signs up, then follows the verification link to finish creating the
+ * account, exactly as a real user would (minus opening an inbox): with no
+ * mailer configured in tests, the server hands the link straight back in the
+ * response instead of emailing it.
+ */
 export async function signup(base: string, name = 'User'): Promise<TestUser> {
   const email = `${name.toLowerCase().replace(/\W/g, '')}-${randomUUID().slice(0, 8)}@example.com`;
-  const r = await api<{ token: string; user: { id: string } }>(base, '/api/auth/signup', {
+  const r = await api<{ ok: true; email: string; verify_url?: string }>(base, '/api/auth/signup', {
     body: { email, name, password: 'correct horse battery' },
   });
   if (r.status !== 201) throw new Error(`signup failed: ${r.status} ${JSON.stringify(r.body)}`);
-  return { id: r.body.user.id, email, name, token: r.body.token };
+  const token = r.body.verify_url?.split('/verify-email/')[1];
+  if (!token) throw new Error('signup did not return a verification link (is RESEND_API_KEY set in the test environment?)');
+  const v = await api<{ token: string; user: { id: string } }>(base, '/api/auth/verify-email', { body: { token } });
+  if (v.status !== 200) throw new Error(`verify-email failed: ${v.status} ${JSON.stringify(v.body)}`);
+  return { id: v.body.user.id, email, name, token: v.body.token };
 }
 
 export async function createDoc(base: string, u: TestUser, title = 'Test doc'): Promise<string> {

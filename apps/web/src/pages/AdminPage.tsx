@@ -108,6 +108,7 @@ export function AdminPage({ user }: { user: User }) {
                       <strong>{u.name}</strong>
                       <div className="muted small">{u.email}</div>
                       {u.disabled_at && <span className="role role-viewer">Suspended</span>}
+                      {!u.email_verified_at && <span className="role role-unverified">Unverified</span>}
                     </td>
                     <td>
                       <select value={u.system_role} onChange={(e) => void setRole(u, e.target.value as SystemRole)} aria-label={`Role for ${u.email}`}>

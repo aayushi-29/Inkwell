@@ -4,6 +4,7 @@ import { Welcome } from './pages/Welcome';
 import { Login } from './pages/Login';
 import { ForgotPassword } from './pages/ForgotPassword';
 import { ResetPassword } from './pages/ResetPassword';
+import { VerifyEmail } from './pages/VerifyEmail';
 import { JoinSession } from './pages/JoinSession';
 import { DocList } from './pages/DocList';
 import { AdminPage } from './pages/AdminPage';
@@ -28,9 +29,11 @@ export function App() {
   const session = getSession();
   const join = /^#\/join\/([A-Za-z0-9]+)$/.exec(hash);
   const reset = /^#\/reset-password\/(.+)$/.exec(hash);
+  const verify = /^#\/verify-email\/(.+)$/.exec(hash);
 
-  // Works whether or not you're already signed in (a link from an email).
+  // Both work whether or not you're already signed in (a link from an email).
   if (reset) return <ResetPassword token={decodeURIComponent(reset[1]!)} />;
+  if (verify) return <VerifyEmail token={decodeURIComponent(verify[1]!)} />;
 
   if (!session) {
     // A join link skips the landing page: remember the code, sign in (or

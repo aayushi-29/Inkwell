@@ -37,6 +37,7 @@ export interface AdminUser {
   name: string;
   system_role: SystemRole;
   disabled_at: string | null;
+  email_verified_at: string | null;
   last_login_at: string | null;
   created_at: string;
   docs_owned: number;
@@ -100,6 +101,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -126,7 +128,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     else location.hash = '#/login';
   }
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string })?.error ?? res.statusText);
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string })?.error ?? res.statusText, (data as { code?: string })?.code);
   return data as T;
 }
 
@@ -156,6 +158,11 @@ export const forgotPassword = (email: string) => api<{ ok: true; reset_url?: str
 
 export const resetPassword = (token: string, password: string) =>
   api<{ ok: true }>('/api/auth/reset-password', { body: { token, password } });
+
+export const verifyEmail = (token: string) => api<{ token: string; user: User }>('/api/auth/verify-email', { body: { token } });
+
+export const resendVerification = (email: string) =>
+  api<{ ok: true; verify_url?: string }>('/api/auth/resend-verification', { body: { email } });
 
 // ---- documents -----------------------------------------------------------
 

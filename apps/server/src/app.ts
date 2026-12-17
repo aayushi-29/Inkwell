@@ -68,6 +68,8 @@ class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** A stable machine-readable tag, for the one or two cases where the client branches on more than the status code. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -82,8 +84,9 @@ const signupBody = z.object({
 const loginBody = z.object({ email, password: z.string().min(1).max(200) });
 const nameBody = z.object({ name: z.string().trim().min(1).max(80) });
 const changePasswordBody = z.object({ current_password: z.string().min(1).max(200), new_password: z.string().min(8).max(200) });
-const forgotPasswordBody = z.object({ email });
+const emailOnlyBody = z.object({ email });
 const resetPasswordBody = z.object({ token: z.string().trim().min(1).max(512), password: z.string().min(8).max(200) });
+const verifyEmailBody = z.object({ token: z.string().trim().min(1).max(512) });
 const folderNameBody = z.object({ name: z.string().trim().min(1).max(80) });
 const docFolderBody = z.object({ folder_id: z.string().uuid().nullable() });
 const titleBody = z.object({ title: z.string().trim().min(1).max(200) });
@@ -146,7 +149,7 @@ export async function buildApp(d: AppDeps) {
     if (err instanceof z.ZodError) {
       return reply.status(400).send({ error: 'invalid input', details: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
     }
-    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message });
+    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message, code: err.code });
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status < 500) return reply.status(status).send({ error: (err as Error).message });
     req.log.error({ err }, 'request failed');
@@ -238,6 +241,17 @@ export async function buildApp(d: AppDeps) {
   });
 
   // ---- accounts ------------------------------------------------------------
+
+  /** Issues a fresh verification link for an account, emailing it when a mailer is configured. Returns the link only when it wasn't (e)mailed. */
+  const sendVerification = async (user: { id: string; email: string }): Promise<string | undefined> => {
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(token).digest('base64url');
+    await d.repo.createEmailVerification(user.id, tokenHash, new Date(Date.now() + 24 * 60 * 60 * 1000));
+    const verifyUrl = `${appOrigin(d.cfg)}/#/verify-email/${token}`;
+    const { sent } = await d.mailer.sendVerification(user.email, verifyUrl);
+    return sent ? undefined : verifyUrl;
+  };
+
   app.post('/api/auth/signup', async (req, reply) => {
     await limitAuth(req);
     const body = signupBody.parse(req.body);
@@ -245,7 +259,9 @@ export async function buildApp(d: AppDeps) {
     const user = await d.repo.createUser(body.email, body.name, await hashPassword(body.password), role);
     if (!user) throw new HttpError(409, 'an account with this email already exists');
     await d.repo.audit(null, user.id, 'signup', { system_role: role });
-    return reply.status(201).send(await session(user));
+    const verify_url = await sendVerification(user);
+    // No token yet: signing in has to wait until the email is confirmed.
+    return reply.status(201).send({ ok: true, email: user.email, verify_url });
   });
 
   app.post('/api/auth/login', async (req) => {
@@ -266,11 +282,32 @@ export async function buildApp(d: AppDeps) {
       throw new HttpError(401, 'wrong email or password');
     }
     await d.lockout.succeed(body.email);
-    // Only after the right password, so suspension does not reveal emails either.
+    // Only after the right password, so suspension or an unverified email does not reveal which emails have accounts.
     if (user.disabled_at) throw new HttpError(403, 'this account is suspended, contact an admin');
+    if (!user.email_verified_at) throw new HttpError(403, 'verify your email first, check your inbox for the link', 'email_unverified');
     await d.repo.markLogin(user.id);
     await d.repo.audit(null, user.id, 'login', { ip: req.ip });
     return session(user);
+  });
+
+  /** Follows the link in a verification email: confirms the address and signs the account in. */
+  app.post('/api/auth/verify-email', async (req) => {
+    await limitAuth(req);
+    const { token } = verifyEmailBody.parse(req.body);
+    const tokenHash = createHash('sha256').update(token).digest('base64url');
+    const user = await d.repo.consumeEmailVerification(tokenHash);
+    if (!user) throw new HttpError(400, 'that verification link is invalid or has expired');
+    await d.repo.audit(null, user.id, 'email_verified');
+    return session(user);
+  });
+
+  /** Always looks the same whether or not the account exists or is already verified, so it can't be used to find accounts. */
+  app.post('/api/auth/resend-verification', async (req) => {
+    await limitAuth(req);
+    const { email: addr } = emailOnlyBody.parse(req.body);
+    const user = await d.repo.userByEmail(addr);
+    const verify_url = user && !user.disabled_at && !user.email_verified_at ? await sendVerification(user) : undefined;
+    return { ok: true, verify_url };
   });
 
   /** Sign out on every device: bumps the token version and closes live sockets. */
@@ -316,7 +353,7 @@ export async function buildApp(d: AppDeps) {
   /** Always looks the same whether or not the email exists, so it can't be used to find accounts. */
   app.post('/api/auth/forgot-password', async (req) => {
     await limitAuth(req);
-    const { email: addr } = forgotPasswordBody.parse(req.body);
+    const { email: addr } = emailOnlyBody.parse(req.body);
     const user = await d.repo.userByEmail(addr);
     let resetUrl: string | undefined;
     if (user && !user.disabled_at) {

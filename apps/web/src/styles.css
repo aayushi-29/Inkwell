@@ -353,6 +353,7 @@ body.resizing-col .panel-resize-handle::after { background: var(--accent); width
 /* Workspace roles and admin */
 .role-sys-admin { background: var(--banner-bg); color: var(--banner-fg); }
 .role-sys-guest { background: var(--paper-2); color: var(--muted); }
+.role-unverified { background: var(--del-bg); color: var(--del-fg); }
 .member-actions { display: flex; gap: 8px; align-items: center; }
 .admin section { margin: 24px 0; }
 .admin h2 { font-size: 16px; margin: 0 0 8px; font-family: var(--font-display); font-weight: 600; }

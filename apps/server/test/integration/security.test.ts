@@ -16,11 +16,15 @@ let b: Node;
 let admin: TestUser;
 
 async function signupAs(base: string, email: string, name: string): Promise<TestUser> {
-  const r = await api<{ token: string; user: { id: string } }>(base, '/api/auth/signup', {
+  const r = await api<{ ok: true; verify_url?: string }>(base, '/api/auth/signup', {
     body: { email, name, password: 'correct horse battery' },
   });
   if (r.status !== 201) throw new Error(`signup ${r.status}`);
-  return { id: r.body.user.id, email, name, token: r.body.token };
+  const token = r.body.verify_url?.split('/verify-email/')[1];
+  if (!token) throw new Error('signup did not return a verification link');
+  const v = await api<{ token: string; user: { id: string } }>(base, '/api/auth/verify-email', { body: { token } });
+  if (v.status !== 200) throw new Error(`verify-email ${v.status}`);
+  return { id: v.body.user.id, email, name, token: v.body.token };
 }
 
 const login = (base: string, email: string, password = 'correct horse battery') =>

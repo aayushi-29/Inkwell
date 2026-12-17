@@ -65,15 +65,17 @@ Neon's free plan has no time limit and needs no card.
    set `CORS_ORIGIN` to that exact URL (replacing the placeholder in
    `render.yaml`), then save — Render redeploys automatically with the new
    value.
-6. Open the URL. Sign up with the email you put in `ADMIN_EMAILS`, create a
-   document, and you have a working, shareable link.
+6. Open the URL. Sign up with the email you put in `ADMIN_EMAILS`. You'll be
+   asked to confirm that address before you can sign in (see below), then you
+   can create a document and have a working, shareable link.
 
-### Optional: real password-reset emails
+### Optional: real verification and password-reset emails
 
-"Forgot password" works without any extra setup — it hands the reset link
-back in the page itself when no email provider is configured, so there's
-nothing to add for a demo. To send a real email instead, add one more
-environment variable:
+A new account has to confirm its email before it can sign in, and "forgot
+password" sends a reset link the same way. Both work without any extra setup
+— with no email provider configured, the link comes back in the page itself
+instead of an inbox, so there's nothing to add for a demo. To send real email
+instead, add one more environment variable:
 
    - `RESEND_API_KEY` → an API key from [resend.com](https://resend.com) (free
      plan, no card). Leave `MAIL_FROM` unset to send from its shared test

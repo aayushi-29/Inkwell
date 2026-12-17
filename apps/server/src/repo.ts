@@ -9,6 +9,7 @@ export interface UserRow {
   system_role: SystemRole;
   token_version: number;
   disabled_at: string | null;
+  email_verified_at: string | null;
 }
 
 /** What every authenticated request checks against the token. */
@@ -27,12 +28,13 @@ export interface AdminUserRow {
   name: string;
   system_role: SystemRole;
   disabled_at: string | null;
+  email_verified_at: string | null;
   last_login_at: string | null;
   created_at: string;
   docs_owned: number;
 }
 
-const USER_COLS = 'id, email, name, password_hash, system_role, token_version, disabled_at';
+const USER_COLS = 'id, email, name, password_hash, system_role, token_version, disabled_at, email_verified_at';
 
 export interface DocSummary {
   id: string;
@@ -161,6 +163,35 @@ export class Repo {
     return r.rows[0]?.user_id ?? null;
   }
 
+  // ---- email verification ------------------------------------------------
+  async createEmailVerification(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    await this.pool.query('INSERT INTO email_verification_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)', [
+      userId,
+      tokenHash,
+      expiresAt,
+    ]);
+  }
+
+  /**
+   * Atomically claims an unused, unexpired token and marks the account
+   * verified in the same statement, so a verify link can only ever succeed
+   * once. Returns the fresh user row (to sign them in right away) or null.
+   */
+  async consumeEmailVerification(tokenHash: string): Promise<UserRow | null> {
+    const r = await this.pool.query<UserRow>(
+      `WITH claimed AS (
+         UPDATE email_verification_tokens SET used_at = now()
+          WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING user_id
+       )
+       UPDATE users SET email_verified_at = COALESCE(email_verified_at, now())
+         FROM claimed WHERE users.id = claimed.user_id
+       RETURNING ${USER_COLS}`,
+      [tokenHash],
+    );
+    return r.rows[0] ?? null;
+  }
+
   // ---- folders -----------------------------------------------------------
   // Personal to the viewer: which folder a shared document sits in for them,
   // independent of how anyone else who can see it has filed it.
@@ -222,7 +253,7 @@ export class Repo {
 
   async listUsers(limit: number, offset: number, q?: string): Promise<AdminUserRow[]> {
     const r = await this.pool.query<AdminUserRow>(
-      `SELECT u.id, u.email, u.name, u.system_role, u.disabled_at, u.last_login_at, u.created_at,
+      `SELECT u.id, u.email, u.name, u.system_role, u.disabled_at, u.email_verified_at, u.last_login_at, u.created_at,
               (SELECT count(*)::int FROM documents d WHERE d.owner_id = u.id AND d.deleted_at IS NULL) AS docs_owned
          FROM users u
         WHERE $3::text IS NULL OR u.email ILIKE '%' || $3 || '%' OR u.name ILIKE '%' || $3 || '%'
