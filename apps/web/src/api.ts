@@ -69,6 +69,11 @@ export interface Version {
   created_by_name: string | null;
   bytes: number;
 }
+export type SessionAccess = 'editor' | 'viewer';
+export interface LiveSession {
+  code: string;
+  access: SessionAccess;
+}
 
 const KEY = 'inkwell.session';
 
@@ -128,6 +133,20 @@ export async function signOutEverywhere() {
     location.reload();
   }
 }
+
+// ---- live sessions ---------------------------------------------------
+// A Meet-style join code for a document: owner-only to start, adjust or end.
+
+export const activeSession = (docId: string) => api<{ session: LiveSession | null }>(`/api/docs/${docId}/sessions/active`);
+export const startSession = (docId: string, access: SessionAccess) =>
+  api<{ session: LiveSession }>(`/api/docs/${docId}/sessions`, { body: { access } });
+export const setSessionAccess = (docId: string, access: SessionAccess) =>
+  api<{ session: LiveSession }>(`/api/docs/${docId}/sessions/active`, { method: 'PATCH', body: { access } });
+export const endSession = (docId: string) => api(`/api/docs/${docId}/sessions/active/end`, { method: 'POST', body: {} });
+export const joinSession = (code: string) => api<{ doc_id: string; title: string }>('/api/sessions/join', { body: { code } });
+
+/** Where a join link for this code should be opened from any browser. */
+export const joinUrl = (code: string) => `${location.origin}/#/join/${code}`;
 
 export const wsBase = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 

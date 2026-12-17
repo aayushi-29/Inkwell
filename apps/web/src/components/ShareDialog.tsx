@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Member, type Role } from '../api';
+import { LiveSessionPanel } from './LiveSessionPanel';
 
 export function ShareDialog({ docId, onClose, onTransferred }: { docId: string; onClose: () => void; onTransferred?: () => void }) {
   const [members, setMembers] = useState<Member[]>([]);
@@ -57,6 +58,8 @@ export function ShareDialog({ docId, onClose, onTransferred }: { docId: string; 
           ✕
         </button>
       </div>
+      <LiveSessionPanel docId={docId} onEnded={load} />
+      <h3 className="panel-subhead">People</h3>
       <form onSubmit={invite} className="invite">
         <input type="email" placeholder="teammate@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <select value={role} onChange={(e) => setRole(e.target.value as Role)}>

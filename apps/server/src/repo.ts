@@ -71,6 +71,16 @@ export interface MemberRow {
   role: Role;
 }
 
+export interface DocSessionRow {
+  id: string;
+  doc_id: string;
+  code: string;
+  access: 'editor' | 'viewer';
+  created_by: string;
+  created_at: string;
+  ended_at: string | null;
+}
+
 export class Repo {
   constructor(readonly pool: Pool) {}
 
@@ -352,6 +362,75 @@ export class Repo {
     );
     return r.rows;
   }
+
+  // ---- live sessions ---------------------------------------------------
+  // A short, shareable code that grants editor or viewer access to a
+  // document for as long as it's active \u2014 a Meet-style join link.
+
+  async activeSession(docId: string): Promise<DocSessionRow | null> {
+    const r = await this.pool.query<DocSessionRow>(
+      `SELECT id, doc_id, code, access, created_by, created_at, ended_at
+         FROM doc_sessions WHERE doc_id = $1 AND ended_at IS NULL`,
+      [docId],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  /** The live session for a code, joined to its (not deleted) document. Null once it's ended or never existed. */
+  async sessionByCode(code: string): Promise<DocSessionRow | null> {
+    const r = await this.pool.query<DocSessionRow>(
+      `SELECT s.id, s.doc_id, s.code, s.access, s.created_by, s.created_at, s.ended_at
+         FROM doc_sessions s JOIN documents d ON d.id = s.doc_id AND d.deleted_at IS NULL
+        WHERE s.code = $1 AND s.ended_at IS NULL`,
+      [code],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  /** Ends whatever session is already active for this document (if any) and starts a new one. */
+  async startSession(docId: string, createdBy: string, access: 'editor' | 'viewer', code: string): Promise<DocSessionRow> {
+    await this.pool.query('UPDATE doc_sessions SET ended_at = now() WHERE doc_id = $1 AND ended_at IS NULL', [docId]);
+    const r = await this.pool.query<DocSessionRow>(
+      `INSERT INTO doc_sessions (doc_id, code, access, created_by) VALUES ($1, $2, $3, $4)
+       RETURNING id, doc_id, code, access, created_by, created_at, ended_at`,
+      [docId, code, access, createdBy],
+    );
+    return r.rows[0]!;
+  }
+
+  async setSessionAccess(sessionId: string, access: 'editor' | 'viewer'): Promise<void> {
+    await this.pool.query('UPDATE doc_sessions SET access = $2 WHERE id = $1 AND ended_at IS NULL', [sessionId, access]);
+  }
+
+  /** Ends the session and returns the ids of users whose access it should take back (it's what granted them access in the first place). */
+  async endSession(sessionId: string): Promise<string[]> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const joined = await client.query<{ user_id: string }>(
+        'SELECT user_id FROM doc_session_joins WHERE session_id = $1 AND granted = true',
+        [sessionId],
+      );
+      await client.query('UPDATE doc_sessions SET ended_at = now() WHERE id = $1 AND ended_at IS NULL', [sessionId]);
+      await client.query('COMMIT');
+      return joined.rows.map((r) => r.user_id);
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** `granted` says whether joining gave this user access they didn't already have. */
+  async recordSessionJoin(sessionId: string, userId: string, granted: boolean): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO doc_session_joins (session_id, user_id, granted) VALUES ($1, $2, $3)
+       ON CONFLICT (session_id, user_id) DO UPDATE SET granted = doc_session_joins.granted OR EXCLUDED.granted`,
+      [sessionId, userId, granted],
+    );
+  }
+
   // ---- comments ------------------------------------------------------------
 
   /** Every thread on a document with its replies, oldest first. Anchors come back as base64. */

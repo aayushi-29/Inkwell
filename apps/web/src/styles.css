@@ -58,11 +58,8 @@ input:focus, select:focus, button:focus-visible {
 .check-badge { color: var(--accent); flex-shrink: 0; margin-top: 1px; }
 
 /* ---- sign-in / sign-up page ---- */
-.auth { min-height: 100vh; display: grid; place-items: center; padding: 40px 16px; }
-.auth-layout { display: flex; gap: 56px; align-items: center; flex-wrap: wrap; max-width: 940px; }
-.auth-about { max-width: 420px; }
-.auth-about .tagline { font-size: 17px; font-weight: 500; margin: 6px 0 14px; color: var(--ink); }
-.auth-about > .muted { line-height: 1.55; }
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 40px 16px; gap: 20px; }
+.auth-back { text-decoration: none; }
 .feature-list { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 16px; }
 .feature-list li { display: flex; gap: 10px; align-items: flex-start; }
 .feature-list li span { display: grid; gap: 2px; }
@@ -78,9 +75,30 @@ input:focus, select:focus, button:focus-visible {
 .password-field input[aria-invalid="true"] { border-color: #c92a2a; }
 .password-toggle { font-size: 12px; padding: 0 10px; white-space: nowrap; }
 
-@media (max-width: 760px) {
-  .auth-layout { justify-content: center; }
-  .auth-about { text-align: left; }
+/* A link styled like button.primary, for anchors that should look like CTAs. */
+a.button-like {
+  display: inline-block; text-decoration: none; font-weight: 500; border-radius: 8px; padding: 7px 14px;
+}
+a.primary.button-like {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff;
+  box-shadow: 0 4px 14px rgba(59, 91, 219, .3);
+}
+a.primary.button-like:hover { box-shadow: 0 6px 18px rgba(59, 91, 219, .38); }
+
+/* ---- landing page ---- */
+.welcome { max-width: 1040px; margin: 0 auto; padding: 24px 20px 64px; }
+.welcome-top { display: flex; align-items: center; justify-content: space-between; padding: 8px 0 48px; }
+.welcome-nav { display: flex; align-items: center; gap: 16px; }
+.welcome-hero { max-width: 680px; margin: 0 auto 64px; text-align: center; display: grid; gap: 18px; justify-items: center; }
+.welcome-hero h1 { font-size: 40px; line-height: 1.15; margin: 0; letter-spacing: -.01em; }
+.welcome-sub { font-size: 17px; line-height: 1.6; color: var(--muted); margin: 0; }
+.welcome-cta { display: flex; align-items: center; gap: 18px; margin-top: 6px; }
+.welcome-cta a.button-like { padding: 10px 20px; font-size: 15px; }
+.feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; max-width: 760px; margin: 0 auto; }
+@media (max-width: 640px) {
+  .welcome-top { flex-wrap: wrap; gap: 12px; }
+  .welcome-hero h1 { font-size: 30px; }
+  .feature-grid { grid-template-columns: 1fr; }
 }
 
 .page { min-height: 100vh; display: flex; flex-direction: column; }
@@ -103,8 +121,11 @@ input:focus, select:focus, button:focus-visible {
 .banner { background: #fff4e6; color: #a34c00; padding: 10px 18px; border-bottom: 1px solid #ffd8a8; }
 
 .list { max-width: 760px; width: 100%; margin: 32px auto; padding: 0 16px; }
-.new-doc { display: flex; gap: 8px; margin-bottom: 24px; }
+.list-actions { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; margin-bottom: 24px; }
+.new-doc { display: flex; gap: 8px; flex: 1; min-width: 260px; }
 .new-doc input { flex: 1; }
+.join-code { display: flex; gap: 8px; }
+.join-code input { width: 180px; }
 .docs { list-style: none; padding: 0; margin: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
 .docs li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); transition: background .12s ease; }
 .docs li:hover { background: #fafbff; }
@@ -141,6 +162,13 @@ input:focus, select:focus, button:focus-visible {
 .panel.wide { width: 460px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .panel h2 { font-size: 16px; margin: 0; }
+.panel-subhead { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 4px 0 2px; }
+.live-session { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.live-session-start button { width: 100%; }
+.live-session-active { display: grid; gap: 10px; }
+.live-session-code { display: flex; align-items: center; gap: 8px; background: #f4f6fb; border-radius: 8px; padding: 8px 10px; }
+.live-session-code code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.live-session-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .invite { display: flex; gap: 6px; }
 .invite input { flex: 1; min-width: 0; }
 .members, .versions { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }

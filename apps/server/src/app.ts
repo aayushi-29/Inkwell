@@ -7,6 +7,7 @@ import {
   docCan,
   FRAGMENT,
   permissionMatrix,
+  Roles,
   systemCan,
   SystemRoles,
   type DocPermission,
@@ -14,6 +15,7 @@ import {
   type SystemPermission,
   type SystemRole,
 } from '@inkwell/protocol';
+import { generateSessionCode, UNIQUE_VIOLATION } from './sessions.js';
 import { fragmentToText } from '@inkwell/protocol/text';
 import { listOf, type Config } from './config.js';
 import type { Repo } from './repo.js';
@@ -88,6 +90,10 @@ const listQuery = z.object({
 });
 const auditQuery = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) });
 const roleBody = z.object({ role: shareRole });
+const sessionAccess = z.enum(['editor', 'viewer']);
+const startSessionBody = z.object({ access: sessionAccess.default('editor') });
+const sessionAccessBody = z.object({ access: sessionAccess });
+const joinCode = z.object({ code: z.string().trim().toUpperCase().min(1).max(32) });
 /** A Yjs relative position, base64. Small: an item id plus a type reference. */
 const anchor = z
   .string()
@@ -395,6 +401,89 @@ export async function buildApp(d: AppDeps) {
     await d.bus.publishControl({ kind: 'role', docId: req.params.id, userId: target.id, role: 'owner' });
     await d.bus.publishControl({ kind: 'role', docId: req.params.id, userId: u.sub, role: 'editor' });
     return { ok: true };
+  });
+
+  // ---- live sessions ---------------------------------------------------
+  // A Meet-style join code for a document: while it's active, anyone signed
+  // in who has the code can open the document with editor or viewer access,
+  // without the owner inviting them by email first. Only the owner can start,
+  // adjust or end one (same bar as sharing). Ending it revokes access from
+  // everyone it was the one to let in.
+  const rank = (r: Role) => Roles.indexOf(r);
+
+  /** Ends a session (if any) and revokes access from everyone it was the one to grant. */
+  const endLiveSession = async (docId: string, live: { id: string }) => {
+    const guests = await d.repo.endSession(live.id);
+    for (const userId of guests) {
+      await d.repo.removeMember(docId, userId);
+      await d.bus.publishControl({ kind: 'role', docId, userId, role: null });
+    }
+    return guests.length;
+  };
+
+  app.get<{ Params: { id: string } }>('/api/docs/:id/sessions/active', async (req) => {
+    const u = await auth(req);
+    await requireDoc(req.params.id, u.sub, 'doc.share');
+    const live = await d.repo.activeSession(req.params.id);
+    return { session: live && { code: live.code, access: live.access } };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/docs/:id/sessions', async (req, reply) => {
+    const u = await auth(req);
+    await requireDoc(req.params.id, u.sub, 'doc.share');
+    const { access } = startSessionBody.parse(req.body ?? {});
+    const already = await d.repo.activeSession(req.params.id);
+    if (already) await endLiveSession(req.params.id, already);
+    let live: Awaited<ReturnType<typeof d.repo.startSession>> | null = null;
+    for (let attempt = 0; !live && attempt < 5; attempt++) {
+      try {
+        live = await d.repo.startSession(req.params.id, u.sub, access, generateSessionCode());
+      } catch (e) {
+        if ((e as { code?: string }).code !== UNIQUE_VIOLATION || attempt === 4) throw e;
+      }
+    }
+    await d.repo.audit(req.params.id, u.sub, 'session_start', { access });
+    return reply.status(201).send({ session: { code: live!.code, access: live!.access } });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/docs/:id/sessions/active', async (req) => {
+    const u = await auth(req);
+    await requireDoc(req.params.id, u.sub, 'doc.share');
+    const { access } = sessionAccessBody.parse(req.body);
+    const live = await d.repo.activeSession(req.params.id);
+    if (!live) throw new HttpError(404, 'no live session');
+    await d.repo.setSessionAccess(live.id, access);
+    await d.repo.audit(req.params.id, u.sub, 'session_access', { access });
+    return { session: { code: live.code, access } };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/docs/:id/sessions/active/end', async (req) => {
+    const u = await auth(req);
+    await requireDoc(req.params.id, u.sub, 'doc.share');
+    const live = await d.repo.activeSession(req.params.id);
+    if (!live) throw new HttpError(404, 'no live session');
+    const guests = await endLiveSession(req.params.id, live);
+    await d.repo.audit(req.params.id, u.sub, 'session_end', { guests });
+    return { ok: true };
+  });
+
+  /** Anyone signed in can try a code; a bad or ended one just looks like "not found". */
+  app.post('/api/sessions/join', async (req) => {
+    const u = await auth(req);
+    const { code } = joinCode.parse(req.body);
+    const live = await d.repo.sessionByCode(code);
+    if (!live) throw new HttpError(404, 'that session code is invalid or has ended');
+    const current = await d.repo.roleOf(live.doc_id, u.sub);
+    if (!current || rank(current) > rank(live.access)) {
+      await d.repo.setMember(live.doc_id, u.sub, live.access);
+      await d.repo.recordSessionJoin(live.id, u.sub, true);
+      await d.bus.publishControl({ kind: 'role', docId: live.doc_id, userId: u.sub, role: live.access });
+    } else {
+      await d.repo.recordSessionJoin(live.id, u.sub, false);
+    }
+    await d.repo.audit(live.doc_id, u.sub, 'session_join', {});
+    const meta = await d.repo.docMeta(live.doc_id);
+    return { doc_id: live.doc_id, title: meta?.title ?? 'Untitled' };
   });
 
   // ---- comments ------------------------------------------------------------

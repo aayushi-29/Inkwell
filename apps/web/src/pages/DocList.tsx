@@ -1,12 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, setSession, signOutEverywhere, type DocSummary, type Me, type User } from '../api';
+import { api, setSession, type DocSummary, type Me, type User } from '../api';
 import { Avatar, BrandMark } from '../components/Brand';
 
 export function DocList({ user }: { user: User }) {
   const [docs, setDocs] = useState<DocSummary[] | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [title, setTitle] = useState('');
+  const [joinCode, setJoinCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  function join(e: FormEvent) {
+    e.preventDefault();
+    const code = joinCode.replace(/\s+/g, '');
+    if (code) location.hash = `#/join/${code}`;
+  }
 
   useEffect(() => {
     api<{ docs: DocSummary[] }>('/api/docs')
@@ -58,19 +65,28 @@ export function DocList({ user }: { user: User }) {
         >
           Sign out
         </button>
-        <button className="link" onClick={() => void signOutEverywhere()} title="Ends your sessions on every device">
-          Sign out everywhere
-        </button>
       </header>
       <main className="list">
-        {canCreate ? (
-          <form className="new-doc" onSubmit={create}>
-            <input placeholder="New document title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-            <button className="primary">+ New document</button>
+        <div className="list-actions">
+          {canCreate ? (
+            <form className="new-doc" onSubmit={create}>
+              <input placeholder="New document title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+              <button className="primary">+ New document</button>
+            </form>
+          ) : (
+            me && <p className="muted">You have a guest account, so you can work on documents shared with you but can&rsquo;t create new ones.</p>
+          )}
+          <form className="join-code" onSubmit={join}>
+            <input
+              placeholder="Have a session code?"
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value)}
+              maxLength={32}
+              aria-label="Session code"
+            />
+            <button disabled={!joinCode.trim()}>Join</button>
           </form>
-        ) : (
-          me && <p className="muted">You have a guest account, so you can work on documents shared with you but can&rsquo;t create new ones.</p>
-        )}
+        </div>
         {error && <p className="error">{error}</p>}
         {docs === null ? (
           <p className="muted">Loading&hellip;</p>
