@@ -35,6 +35,7 @@ export function DocList({ user }: { user: User }) {
     <div className="page">
       <header className="topbar">
         <strong>Inkwell</strong>
+        <span className="muted small topbar-tagline">Real-time collaborative editor</span>
         <span className="spacer" />
         {isAdmin && (
           <a className="link" href="#/admin">
