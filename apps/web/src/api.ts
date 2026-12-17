@@ -164,6 +164,12 @@ export const verifyEmail = (token: string) => api<{ token: string; user: User }>
 export const resendVerification = (email: string) =>
   api<{ ok: true; verify_url?: string }>('/api/auth/resend-verification', { body: { email } });
 
+/** Deletes the account and every document it owns, then clears the local session. Documents it was only shared on are untouched. */
+export async function deleteAccount(password: string) {
+  await api('/api/auth/delete-account', { body: { password } });
+  setSession(null);
+}
+
 // ---- documents -----------------------------------------------------------
 
 export const renameDoc = (docId: string, title: string) => api(`/api/docs/${docId}`, { method: 'PATCH', body: { title } });

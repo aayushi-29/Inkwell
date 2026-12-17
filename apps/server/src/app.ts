@@ -87,6 +87,7 @@ const changePasswordBody = z.object({ current_password: z.string().min(1).max(20
 const emailOnlyBody = z.object({ email });
 const resetPasswordBody = z.object({ token: z.string().trim().min(1).max(512), password: z.string().min(8).max(200) });
 const verifyEmailBody = z.object({ token: z.string().trim().min(1).max(512) });
+const deleteAccountBody = z.object({ password: z.string().min(1).max(200) });
 const folderNameBody = z.object({ name: z.string().trim().min(1).max(80) });
 const docFolderBody = z.object({ folder_id: z.string().uuid().nullable() });
 const titleBody = z.object({ title: z.string().trim().min(1).max(200) });
@@ -348,6 +349,27 @@ export async function buildApp(d: AppDeps) {
     if (!fresh) throw new HttpError(404, 'account not found');
     await d.repo.audit(null, u.sub, 'change_password');
     return session(fresh);
+  });
+
+  /**
+   * Deletes the account and every document it owns. A document it only
+   * belongs to (shared with it, invited to) is untouched for everyone else;
+   * this just drops that membership. Requires the current password, since
+   * there's no undo.
+   */
+  app.post('/api/auth/delete-account', async (req) => {
+    const u = await auth(req);
+    const { password } = deleteAccountBody.parse(req.body);
+    const hash = await d.repo.passwordHash(u.sub);
+    if (!hash || !(await verifyPassword(password, hash))) throw new HttpError(401, 'current password is incorrect');
+    const result = await d.repo.deleteAccount(u.sub);
+    if (result.status === 'last_admin') {
+      throw new HttpError(409, 'the workspace needs at least one active admin; make someone else admin first');
+    }
+    if (result.status === 'not_found') throw new HttpError(404, 'account not found');
+    for (const docId of result.docIds) await d.bus.publishControl({ kind: 'deleted', docId });
+    await kickUser(u.sub);
+    return { ok: true };
   });
 
   /** Always looks the same whether or not the email exists, so it can't be used to find accounts. */

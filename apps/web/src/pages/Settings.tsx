@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
-import { changePassword, renameSelf, setSession, signOutEverywhere, type User } from '../api';
+import { changePassword, deleteAccount, renameSelf, setSession, signOutEverywhere, type User } from '../api';
 import { PasswordField } from '../components/PasswordField';
 import { BrandMark } from '../components/Brand';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -17,6 +17,10 @@ export function Settings({ user }: { user: User }) {
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSaved, setPwSaved] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
+
+  const [delPassword, setDelPassword] = useState('');
+  const [delError, setDelError] = useState<string | null>(null);
+  const [delBusy, setDelBusy] = useState(false);
 
   async function saveName(e: FormEvent) {
     e.preventDefault();
@@ -55,6 +59,23 @@ export function Settings({ user }: { user: User }) {
       setPwError((err as Error).message);
     } finally {
       setPwBusy(false);
+    }
+  }
+
+  async function deleteMyAccount(e: FormEvent) {
+    e.preventDefault();
+    setDelError(null);
+    if (!confirm('Delete your account for good?\n\nEvery document you own will be deleted, for everyone. Documents shared with you by others are left alone \u2014 you just lose access to them. This can\u2019t be undone.')) {
+      return;
+    }
+    setDelBusy(true);
+    try {
+      await deleteAccount(delPassword);
+      location.hash = '#/login';
+      location.reload();
+    } catch (err) {
+      setDelError((err as Error).message);
+      setDelBusy(false);
     }
   }
 
@@ -133,6 +154,23 @@ export function Settings({ user }: { user: User }) {
               Sign out everywhere
             </button>
           </div>
+        </section>
+
+        <section className="card settings-section settings-danger">
+          <h2>Danger zone</h2>
+          <p className="muted small">
+            Deletes your account and every document you own, for everyone. Documents others own that you&rsquo;re a member of are left alone &mdash;
+            you just lose access to them.
+          </p>
+          <form onSubmit={deleteMyAccount}>
+            <PasswordField label="Current password" value={delPassword} onChange={setDelPassword} autoComplete="current-password" minLength={1} />
+            {delError && <p className="error">{delError}</p>}
+            <div className="settings-row">
+              <button type="submit" className="danger" disabled={delBusy || !delPassword}>
+                Delete my account
+              </button>
+            </div>
+          </form>
         </section>
 
         <p className="muted small settings-brand">

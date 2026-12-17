@@ -321,6 +321,60 @@ export class Repo {
     }
   }
 
+  /**
+   * Deletes an account, and with it every document it OWNS: comments,
+   * versions, sync history, members, the lot, exactly as a normal document
+   * delete cascades. A document it only belongs to (shared with it, invited
+   * to) is left completely alone for every other member; this only drops
+   * that membership, the same as being removed from it. Refuses (returns
+   * 'last_admin') under the same rule, and with the same advisory lock, as
+   * updateUser, so deleting your own account can never leave the workspace
+   * with no active admin.
+   */
+  async deleteAccount(userId: string): Promise<{ status: 'ok'; docIds: string[] } | { status: 'not_found' } | { status: 'last_admin' }> {
+    if (!isUuid(userId)) return { status: 'not_found' };
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(727275)');
+      const cur = await client.query<{ email: string; system_role: SystemRole; disabled_at: string | null }>(
+        'SELECT email, system_role, disabled_at FROM users WHERE id = $1 FOR UPDATE',
+        [userId],
+      );
+      const row = cur.rows[0];
+      if (!row) {
+        await client.query('ROLLBACK');
+        return { status: 'not_found' };
+      }
+      if (row.system_role === 'admin' && row.disabled_at === null) {
+        const others = await client.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM users WHERE system_role = 'admin' AND disabled_at IS NULL AND id <> $1",
+          [userId],
+        );
+        if (others.rows[0]!.n === 0) {
+          await client.query('ROLLBACK');
+          return { status: 'last_admin' };
+        }
+      }
+      const owned = await client.query<{ id: string }>('SELECT id FROM documents WHERE owner_id = $1', [userId]);
+      // Logged before the row goes, with the email inline: the account won't
+      // be there afterward for the usual actor_email join to find.
+      await client.query(
+        `INSERT INTO audit_log (doc_id, user_id, action, detail) VALUES (NULL, $1, 'account_deleted', $2::jsonb)`,
+        [userId, JSON.stringify({ email: row.email, docs_deleted: owned.rows.length })],
+      );
+      await client.query('DELETE FROM documents WHERE owner_id = $1', [userId]);
+      await client.query('DELETE FROM users WHERE id = $1', [userId]);
+      await client.query('COMMIT');
+      return { status: 'ok', docIds: owned.rows.map((r) => r.id) };
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
   /** Hand a document to another member; the old owner stays on as an editor. */
   async transferOwnership(docId: string, fromUserId: string, toUserId: string): Promise<void> {
     const client = await this.pool.connect();
@@ -342,9 +396,18 @@ export class Repo {
     }
   }
 
+  /**
+   * The workspace-wide feed behind the admin page. Unlike auditFor (gated on
+   * doc.activity, so only someone who can already read the document sees
+   * it), this reaches every document regardless of membership, so it must
+   * never carry document content: `title` and `version` are user-authored
+   * text, so they're stripped here before an admin ever sees them, however
+   * the detail was logged. Everything else (who, when, which account, which
+   * role) is membership and access information, not content.
+   */
   async workspaceAudit(limit: number) {
     const r = await this.pool.query(
-      `SELECT a.id, a.doc_id, a.action, a.detail, a.created_at, u.email AS actor_email
+      `SELECT a.id, a.doc_id, a.action, (a.detail - 'title' - 'version') AS detail, a.created_at, u.email AS actor_email
          FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
         ORDER BY a.created_at DESC, a.id DESC
         LIMIT $1`,

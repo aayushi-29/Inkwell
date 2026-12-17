@@ -391,4 +391,6 @@ del.suggest-del, .suggest-del { color: var(--del-fg); text-decoration: line-thro
 .settings-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .settings-row:has(button:only-child) { justify-content: flex-start; }
 .settings-saved { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); }
+.settings-danger { border-color: var(--danger); }
+.settings-danger h2 { color: var(--danger); }
 .settings-brand { display: flex; align-items: center; gap: 6px; justify-content: center; opacity: .6; }
